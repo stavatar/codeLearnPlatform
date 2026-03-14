@@ -11,3 +11,48 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  STUDENT
+  MENTOR
+}
+
+enum TaskType {
+  FROM_SCRATCH
+  COMPLETION
+  BUG_FIX
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum TaskStatus {
+  DRAFT
+  IMPORTED
+  GENERATING_SOLUTION
+  SOLUTION_READY
+  GENERATING_TESTS
+  TESTS_READY
+  READY_FOR_REVIEW
+  PUBLISHED
+}
+
+enum SubmissionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
