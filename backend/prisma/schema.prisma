@@ -55,4 +55,26 @@ model User {
   role         Role
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  inviteTokens  InviteToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model InviteToken {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  role      Role
+  usedById  String?
+  usedBy    User?     @relation(fields: [usedById], references: [id])
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
 }
