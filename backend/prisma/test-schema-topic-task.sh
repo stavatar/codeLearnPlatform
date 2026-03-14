@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
-
-SCHEMA="backend/prisma/schema.prisma"
-PASS=0
-FAIL=0
-
-pass() { echo "  PASS: $1"; PASS=$((PASS+1)); }
-fail() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
+source "$(dirname "$0")/test-harness.sh"
 
 echo "=== Topic & Task Schema Tests ==="
 
@@ -16,28 +9,17 @@ echo "--- Topic model ---"
 
 grep -q 'model Topic' "$SCHEMA" && pass "Topic model exists" || fail "Topic model exists"
 
-node -e "
-const fs = require('fs');
-const content = fs.readFileSync('$SCHEMA', 'utf8');
-const match = content.match(/model Topic\s*\{([\s\S]*?)\n\}/);
-if (!match) { console.log('  FAIL: Topic: model block extraction'); process.exit(1); }
-const block = match[1];
-
-function check(re, msg) {
-  if (re.test(block)) { console.log('  PASS: ' + msg); }
-  else { console.log('  FAIL: ' + msg); process.exit(1); }
-}
-
-check(/id\s+String\s+@id\s+@default\(uuid\(\)\)/, 'Topic: id UUID with default');
-check(/name\s+String/, 'Topic: name String');
-check(/description\s+String\?/, 'Topic: description String optional');
-check(/mentorId\s+String/, 'Topic: mentorId String');
-check(/mentor\s+User\s+@relation\(fields:\s*\[mentorId\],\s*references:\s*\[id\]/, 'Topic: mentor relation');
-check(/sortOrder\s+Int\s+@default\(0\)/, 'Topic: sortOrder Int @default(0)');
-check(/createdAt\s+DateTime\s+@default\(now\(\)\)/, 'Topic: createdAt with default now');
-check(/updatedAt\s+DateTime\s+@updatedAt/, 'Topic: updatedAt with @updatedAt');
-check(/tasks\s+Task\[\]/, 'Topic: tasks Task[] relation');
-"
+check_model Topic \
+  'id\s+String\s+@id\s+@default\(uuid\(\)\)' 'Topic: id UUID with default' \
+  'name\s+String[^?]' 'Topic: name String (required)' \
+  'description\s+String\?' 'Topic: description String optional' \
+  'mentorId\s+String' 'Topic: mentorId String' \
+  'mentor\s+User\s+@relation\(fields:\s*\[mentorId\],\s*references:\s*\[id\],\s*onDelete:\s*Restrict\)' 'Topic: mentor relation with onDelete Restrict' \
+  'sortOrder\s+Int\s+@default\(0\)' 'Topic: sortOrder Int @default(0)' \
+  'createdAt\s+DateTime\s+@default\(now\(\)\)' 'Topic: createdAt with default now' \
+  'updatedAt\s+DateTime\s+@updatedAt' 'Topic: updatedAt with @updatedAt' \
+  'tasks\s+Task\[\]' 'Topic: tasks Task[] relation' \
+  '@@index\(\[mentorId\]\)' 'Topic: @@index([mentorId])'
 
 # --- Task model ---
 echo ""
@@ -45,52 +27,29 @@ echo "--- Task model ---"
 
 grep -q 'model Task' "$SCHEMA" && pass "Task model exists" || fail "Task model exists"
 
-node -e "
-const fs = require('fs');
-const content = fs.readFileSync('$SCHEMA', 'utf8');
-const match = content.match(/model Task\s*\{([\s\S]*?)\n\}/);
-if (!match) { console.log('  FAIL: Task: model block extraction'); process.exit(1); }
-const block = match[1];
-
-function check(re, msg) {
-  if (re.test(block)) { console.log('  PASS: ' + msg); }
-  else { console.log('  FAIL: ' + msg); process.exit(1); }
-}
-
-check(/id\s+String\s+@id\s+@default\(uuid\(\)\)/, 'Task: id UUID with default');
-check(/title\s+String/, 'Task: title String');
-check(/description\s+String[^?]/, 'Task: description String (required)');
-check(/topicId\s+String/, 'Task: topicId String');
-check(/topic\s+Topic\s+@relation\(fields:\s*\[topicId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)/, 'Task: topic relation with onDelete Cascade');
-check(/type\s+TaskType/, 'Task: type TaskType');
-check(/difficulty\s+Difficulty/, 'Task: difficulty Difficulty');
-check(/status\s+TaskStatus\s+@default\(DRAFT\)/, 'Task: status TaskStatus @default(DRAFT)');
-check(/starterCode\s+String\?/, 'Task: starterCode String optional');
-check(/referenceCode\s+String\?/, 'Task: referenceCode String optional');
-check(/junitTests\s+String\?/, 'Task: junitTests String optional');
-check(/sortOrder\s+Int\s+@default\(0\)/, 'Task: sortOrder Int @default(0)');
-check(/createdAt\s+DateTime\s+@default\(now\(\)\)/, 'Task: createdAt with default now');
-check(/updatedAt\s+DateTime\s+@updatedAt/, 'Task: updatedAt with @updatedAt');
-"
+check_model Task \
+  'id\s+String\s+@id\s+@default\(uuid\(\)\)' 'Task: id UUID with default' \
+  'title\s+String[^?]' 'Task: title String (required)' \
+  'description\s+String[^?]' 'Task: description String (required)' \
+  'topicId\s+String' 'Task: topicId String' \
+  'topic\s+Topic\s+@relation\(fields:\s*\[topicId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)' 'Task: topic relation with onDelete Cascade' \
+  'type\s+TaskType' 'Task: type TaskType' \
+  'difficulty\s+Difficulty' 'Task: difficulty Difficulty' \
+  'status\s+TaskStatus\s+@default\(DRAFT\)' 'Task: status TaskStatus @default(DRAFT)' \
+  'starterCode\s+String\?' 'Task: starterCode String optional' \
+  'referenceCode\s+String\?' 'Task: referenceCode String optional' \
+  'junitTests\s+String\?' 'Task: junitTests String optional' \
+  'sortOrder\s+Int\s+@default\(0\)' 'Task: sortOrder Int @default(0)' \
+  'createdAt\s+DateTime\s+@default\(now\(\)\)' 'Task: createdAt with default now' \
+  'updatedAt\s+DateTime\s+@updatedAt' 'Task: updatedAt with @updatedAt' \
+  '@@index\(\[topicId\]\)' 'Task: @@index([topicId])'
 
 # --- User relation fields ---
 echo ""
 echo "--- User topics relation ---"
 
-node -e "
-const fs = require('fs');
-const content = fs.readFileSync('$SCHEMA', 'utf8');
-const match = content.match(/model User\s*\{([\s\S]*?)\n\}/);
-if (!match) { console.log('  FAIL: User model block extraction'); process.exit(1); }
-const block = match[1];
-
-function check(re, msg) {
-  if (re.test(block)) { console.log('  PASS: ' + msg); }
-  else { console.log('  FAIL: ' + msg); process.exit(1); }
-}
-
-check(/topics\s+Topic\[\]/, 'User has topics Topic[]');
-"
+check_model User \
+  'topics\s+Topic\[\]' 'User has topics Topic[]'
 
 # --- Prisma validate ---
 echo ""
@@ -102,6 +61,4 @@ else
   fail "prisma validate fails"
 fi
 
-echo ""
-echo "=== Results: $PASS passed, $FAIL failed ==="
-[ "$FAIL" -eq 0 ] || exit 1
+print_results

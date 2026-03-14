@@ -92,12 +92,14 @@ model Topic {
   name        String
   description String?
   mentorId    String
-  mentor      User     @relation(fields: [mentorId], references: [id])
+  mentor      User     @relation(fields: [mentorId], references: [id], onDelete: Restrict)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   tasks Task[]
+
+  @@index([mentorId])
 }
 
 model Task {
@@ -115,4 +117,6 @@ model Task {
   sortOrder     Int        @default(0)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
+
+  @@index([topicId])
 }
