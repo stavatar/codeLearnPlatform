@@ -24,65 +24,20 @@ const match = content.match(/model RefreshToken\s*\{([\s\S]*?)\}/);
 if (!match) { console.log('  FAIL: RT: model block extraction'); process.exit(1); }
 const block = match[1];
 
-// Fields
-if (/id\s+String\s+@id\s+@default\(uuid\(\)\)/.test(block)) {
-  console.log('  PASS: RT: id UUID with default');
-} else {
-  console.log('  FAIL: RT: id UUID with default');
-  process.exit(1);
-}
-if (/tokenHash\s+String/.test(block)) {
-  console.log('  PASS: RT: tokenHash String');
-} else {
-  console.log('  FAIL: RT: tokenHash String');
-  process.exit(1);
-}
-if (/userId\s+String/.test(block)) {
-  console.log('  PASS: RT: userId String');
-} else {
-  console.log('  FAIL: RT: userId String');
-  process.exit(1);
-}
-if (/expiresAt\s+DateTime/.test(block)) {
-  console.log('  PASS: RT: expiresAt DateTime');
-} else {
-  console.log('  FAIL: RT: expiresAt DateTime');
-  process.exit(1);
+function check(re, msg) {
+  if (re.test(block)) { console.log('  PASS: ' + msg); }
+  else { console.log('  FAIL: ' + msg); process.exit(1); }
 }
 
-// Relation and onDelete Cascade
-if (/user\s+User\s+@relation\(fields:\s*\[userId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)/.test(block)) {
-  console.log('  PASS: RT: user relation with onDelete Cascade');
-} else {
-  console.log('  FAIL: RT: user relation with onDelete Cascade');
-  process.exit(1);
-}
-if (/createdAt\s+DateTime\s+@default\(now\(\)\)/.test(block)) {
-  console.log('  PASS: RT: createdAt with default now');
-} else {
-  console.log('  FAIL: RT: createdAt with default now');
-  process.exit(1);
-}
-
-// Indexes
-if (/@@index\(\[tokenHash\]\)/.test(block)) {
-  console.log('  PASS: RT: @@index([tokenHash])');
-} else {
-  console.log('  FAIL: RT: @@index([tokenHash])');
-  process.exit(1);
-}
-if (/@@index\(\[userId\]\)/.test(block)) {
-  console.log('  PASS: RT: @@index([userId])');
-} else {
-  console.log('  FAIL: RT: @@index([userId])');
-  process.exit(1);
-}
-if (/@@index\(\[expiresAt\]\)/.test(block)) {
-  console.log('  PASS: RT: @@index([expiresAt])');
-} else {
-  console.log('  FAIL: RT: @@index([expiresAt])');
-  process.exit(1);
-}
+check(/id\s+String\s+@id\s+@default\(uuid\(\)\)/, 'RT: id UUID with default');
+check(/tokenHash\s+String/, 'RT: tokenHash String');
+check(/userId\s+String/, 'RT: userId String');
+check(/expiresAt\s+DateTime/, 'RT: expiresAt DateTime');
+check(/user\s+User\s+@relation\(fields:\s*\[userId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)/, 'RT: user relation with onDelete Cascade');
+check(/createdAt\s+DateTime\s+@default\(now\(\)\)/, 'RT: createdAt with default now');
+check(/@@index\(\[tokenHash\]\)/, 'RT: @@index([tokenHash])');
+check(/@@index\(\[userId\]\)/, 'RT: @@index([userId])');
+check(/@@index\(\[expiresAt\]\)/, 'RT: @@index([expiresAt])');
 "
 
 # --- InviteToken model ---
@@ -98,62 +53,21 @@ const content = fs.readFileSync('$SCHEMA', 'utf8');
 const match = content.match(/model InviteToken\s*\{([\s\S]*?)\}/);
 if (!match) { console.log('  FAIL: IT: model block extraction'); process.exit(1); }
 const block = match[1];
-if (/id\s+String\s+@id\s+@default\(uuid\(\)\)/.test(block)) {
-  console.log('  PASS: IT: id UUID with default');
-} else {
-  console.log('  FAIL: IT: id UUID with default');
-  process.exit(1);
-}
-if (/token\s+String\s+@unique/.test(block)) {
-  console.log('  PASS: IT: token String @unique');
-} else {
-  console.log('  FAIL: IT: token String @unique');
-  process.exit(1);
-}
-if (/role\s+Role/.test(block)) {
-  console.log('  PASS: IT: role Role');
-} else {
-  console.log('  FAIL: IT: role Role');
-  process.exit(1);
-}
-if (/usedById\s+String\?/.test(block)) {
-  console.log('  PASS: IT: usedById optional FK');
-} else {
-  console.log('  FAIL: IT: usedById optional FK');
-  process.exit(1);
-}
-if (/usedBy\s+User\?\s+@relation\(fields:\s*\[usedById\],\s*references:\s*\[id\],\s*onDelete:\s*SetNull\)/.test(block)) {
-  console.log('  PASS: IT: usedBy optional relation with onDelete SetNull');
-} else {
-  console.log('  FAIL: IT: usedBy optional relation with onDelete SetNull');
-  process.exit(1);
-}
-if (/expiresAt\s+DateTime/.test(block)) {
-  console.log('  PASS: IT: expiresAt DateTime');
-} else {
-  console.log('  FAIL: IT: expiresAt DateTime');
-  process.exit(1);
-}
-if (/createdAt\s+DateTime\s+@default\(now\(\)\)/.test(block)) {
-  console.log('  PASS: IT: createdAt with default now');
-} else {
-  console.log('  FAIL: IT: createdAt with default now');
-  process.exit(1);
+
+function check(re, msg) {
+  if (re.test(block)) { console.log('  PASS: ' + msg); }
+  else { console.log('  FAIL: ' + msg); process.exit(1); }
 }
 
-// Indexes
-if (/@@index\(\[usedById\]\)/.test(block)) {
-  console.log('  PASS: IT: @@index([usedById])');
-} else {
-  console.log('  FAIL: IT: @@index([usedById])');
-  process.exit(1);
-}
-if (/@@index\(\[expiresAt\]\)/.test(block)) {
-  console.log('  PASS: IT: @@index([expiresAt])');
-} else {
-  console.log('  FAIL: IT: @@index([expiresAt])');
-  process.exit(1);
-}
+check(/id\s+String\s+@id\s+@default\(uuid\(\)\)/, 'IT: id UUID with default');
+check(/token\s+String\s+@unique/, 'IT: token String @unique');
+check(/role\s+Role/, 'IT: role Role');
+check(/usedById\s+String\?/, 'IT: usedById optional FK');
+check(/usedBy\s+User\?\s+@relation\(fields:\s*\[usedById\],\s*references:\s*\[id\],\s*onDelete:\s*SetNull\)/, 'IT: usedBy optional relation with onDelete SetNull');
+check(/expiresAt\s+DateTime/, 'IT: expiresAt DateTime');
+check(/createdAt\s+DateTime\s+@default\(now\(\)\)/, 'IT: createdAt with default now');
+check(/@@index\(\[usedById\]\)/, 'IT: @@index([usedById])');
+check(/@@index\(\[expiresAt\]\)/, 'IT: @@index([expiresAt])');
 "
 
 # --- User relation fields ---
@@ -166,18 +80,14 @@ const content = fs.readFileSync('$SCHEMA', 'utf8');
 const match = content.match(/model User\s*\{([\s\S]*?)\}/);
 if (!match) { console.log('  FAIL: User model block extraction'); process.exit(1); }
 const block = match[1];
-if (/refreshTokens\s+RefreshToken\[\]/.test(block)) {
-  console.log('  PASS: User has refreshTokens RefreshToken[]');
-} else {
-  console.log('  FAIL: User has refreshTokens RefreshToken[]');
-  process.exit(1);
+
+function check(re, msg) {
+  if (re.test(block)) { console.log('  PASS: ' + msg); }
+  else { console.log('  FAIL: ' + msg); process.exit(1); }
 }
-if (/inviteTokens\s+InviteToken\[\]/.test(block)) {
-  console.log('  PASS: User has inviteTokens InviteToken[]');
-} else {
-  console.log('  FAIL: User has inviteTokens InviteToken[]');
-  process.exit(1);
-}
+
+check(/refreshTokens\s+RefreshToken\[\]/, 'User has refreshTokens RefreshToken[]');
+check(/inviteTokens\s+InviteToken\[\]/, 'User has inviteTokens InviteToken[]');
 "
 
 # --- Prisma validate ---
