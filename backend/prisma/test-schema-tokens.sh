@@ -16,20 +16,41 @@ echo "--- RefreshToken model ---"
 
 grep -q 'model RefreshToken' "$SCHEMA" && pass "RefreshToken model exists" || fail "RefreshToken model exists"
 
-# Fields
-grep -q 'id.*String.*@id.*@default(uuid())' "$SCHEMA" && pass "RT: id UUID with default" || fail "RT: id UUID with default"
-grep -q 'tokenHash.*String' "$SCHEMA" && pass "RT: tokenHash String" || fail "RT: tokenHash String"
-grep -q 'userId.*String' "$SCHEMA" && pass "RT: userId String" || fail "RT: userId String"
-grep -q 'expiresAt.*DateTime' "$SCHEMA" && pass "RT: expiresAt DateTime" || fail "RT: expiresAt DateTime"
-
-# Relation and onDelete Cascade
+# All RefreshToken field checks scoped to model block
 node -e "
 const fs = require('fs');
 const content = fs.readFileSync('$SCHEMA', 'utf8');
-// Extract RefreshToken model block
 const match = content.match(/model RefreshToken\s*\{([\s\S]*?)\}/);
 if (!match) { console.log('  FAIL: RT: model block extraction'); process.exit(1); }
 const block = match[1];
+
+// Fields
+if (/id\s+String\s+@id\s+@default\(uuid\(\)\)/.test(block)) {
+  console.log('  PASS: RT: id UUID with default');
+} else {
+  console.log('  FAIL: RT: id UUID with default');
+  process.exit(1);
+}
+if (/tokenHash\s+String/.test(block)) {
+  console.log('  PASS: RT: tokenHash String');
+} else {
+  console.log('  FAIL: RT: tokenHash String');
+  process.exit(1);
+}
+if (/userId\s+String/.test(block)) {
+  console.log('  PASS: RT: userId String');
+} else {
+  console.log('  FAIL: RT: userId String');
+  process.exit(1);
+}
+if (/expiresAt\s+DateTime/.test(block)) {
+  console.log('  PASS: RT: expiresAt DateTime');
+} else {
+  console.log('  FAIL: RT: expiresAt DateTime');
+  process.exit(1);
+}
+
+// Relation and onDelete Cascade
 if (/user\s+User\s+@relation\(fields:\s*\[userId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)/.test(block)) {
   console.log('  PASS: RT: user relation with onDelete Cascade');
 } else {
@@ -42,6 +63,26 @@ if (/createdAt\s+DateTime\s+@default\(now\(\)\)/.test(block)) {
   console.log('  FAIL: RT: createdAt with default now');
   process.exit(1);
 }
+
+// Indexes
+if (/@@index\(\[tokenHash\]\)/.test(block)) {
+  console.log('  PASS: RT: @@index([tokenHash])');
+} else {
+  console.log('  FAIL: RT: @@index([tokenHash])');
+  process.exit(1);
+}
+if (/@@index\(\[userId\]\)/.test(block)) {
+  console.log('  PASS: RT: @@index([userId])');
+} else {
+  console.log('  FAIL: RT: @@index([userId])');
+  process.exit(1);
+}
+if (/@@index\(\[expiresAt\]\)/.test(block)) {
+  console.log('  PASS: RT: @@index([expiresAt])');
+} else {
+  console.log('  FAIL: RT: @@index([expiresAt])');
+  process.exit(1);
+}
 "
 
 # --- InviteToken model ---
@@ -49,9 +90,8 @@ echo ""
 echo "--- InviteToken model ---"
 
 grep -q 'model InviteToken' "$SCHEMA" && pass "IT: InviteToken model exists" || fail "IT: InviteToken model exists"
-grep -q 'token.*String.*@unique' "$SCHEMA" && pass "IT: token String @unique" || fail "IT: token String @unique"
-grep -q 'role.*Role' "$SCHEMA" && pass "IT: role Role" || fail "IT: role Role"
 
+# All InviteToken field checks scoped to model block
 node -e "
 const fs = require('fs');
 const content = fs.readFileSync('$SCHEMA', 'utf8');
@@ -64,16 +104,28 @@ if (/id\s+String\s+@id\s+@default\(uuid\(\)\)/.test(block)) {
   console.log('  FAIL: IT: id UUID with default');
   process.exit(1);
 }
+if (/token\s+String\s+@unique/.test(block)) {
+  console.log('  PASS: IT: token String @unique');
+} else {
+  console.log('  FAIL: IT: token String @unique');
+  process.exit(1);
+}
+if (/role\s+Role/.test(block)) {
+  console.log('  PASS: IT: role Role');
+} else {
+  console.log('  FAIL: IT: role Role');
+  process.exit(1);
+}
 if (/usedById\s+String\?/.test(block)) {
   console.log('  PASS: IT: usedById optional FK');
 } else {
   console.log('  FAIL: IT: usedById optional FK');
   process.exit(1);
 }
-if (/usedBy\s+User\?\s+@relation\(fields:\s*\[usedById\],\s*references:\s*\[id\]\)/.test(block)) {
-  console.log('  PASS: IT: usedBy optional relation');
+if (/usedBy\s+User\?\s+@relation\(fields:\s*\[usedById\],\s*references:\s*\[id\],\s*onDelete:\s*SetNull\)/.test(block)) {
+  console.log('  PASS: IT: usedBy optional relation with onDelete SetNull');
 } else {
-  console.log('  FAIL: IT: usedBy optional relation');
+  console.log('  FAIL: IT: usedBy optional relation with onDelete SetNull');
   process.exit(1);
 }
 if (/expiresAt\s+DateTime/.test(block)) {
@@ -86,6 +138,20 @@ if (/createdAt\s+DateTime\s+@default\(now\(\)\)/.test(block)) {
   console.log('  PASS: IT: createdAt with default now');
 } else {
   console.log('  FAIL: IT: createdAt with default now');
+  process.exit(1);
+}
+
+// Indexes
+if (/@@index\(\[usedById\]\)/.test(block)) {
+  console.log('  PASS: IT: @@index([usedById])');
+} else {
+  console.log('  FAIL: IT: @@index([usedById])');
+  process.exit(1);
+}
+if (/@@index\(\[expiresAt\]\)/.test(block)) {
+  console.log('  PASS: IT: @@index([expiresAt])');
+} else {
+  console.log('  FAIL: IT: @@index([expiresAt])');
   process.exit(1);
 }
 "

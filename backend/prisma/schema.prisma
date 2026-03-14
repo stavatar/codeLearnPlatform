@@ -70,6 +70,7 @@ model RefreshToken {
 
   @@index([tokenHash])
   @@index([userId])
+  @@index([expiresAt])
 }
 
 model InviteToken {
@@ -77,7 +78,10 @@ model InviteToken {
   token     String    @unique
   role      Role
   usedById  String?
-  usedBy    User?     @relation(fields: [usedById], references: [id])
+  usedBy    User?     @relation(fields: [usedById], references: [id], onDelete: SetNull)
   expiresAt DateTime
   createdAt DateTime  @default(now())
+
+  @@index([usedById])
+  @@index([expiresAt])
 }
