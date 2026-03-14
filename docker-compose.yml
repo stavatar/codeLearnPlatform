@@ -1,3 +1,8 @@
+x-healthcheck-defaults: &healthcheck-defaults
+  interval: 10s
+  timeout: 5s
+  retries: 5
+
 x-judge0-common: &judge0-common
   image: judge0/judge0:latest
   volumes:
@@ -21,10 +26,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-codelearn} -d ${POSTGRES_DB:-codelearn}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *healthcheck-defaults
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
       start_period: 30s
     networks:
       - backend-net
@@ -33,10 +36,8 @@ services:
   redis:
     image: redis:7-alpine
     healthcheck:
+      <<: *healthcheck-defaults
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
       start_period: 10s
     networks:
       - backend-net

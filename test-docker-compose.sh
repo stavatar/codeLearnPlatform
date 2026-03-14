@@ -55,20 +55,39 @@ echo "--- AC3: judge0-server service ---"
 grep -q 'judge0-server' "$FILE" && pass "judge0-server service defined" || fail "judge0-server service missing"
 grep -q 'judge0/judge0' "$FILE" && pass "judge0 image used" || fail "judge0 image missing"
 grep -q 'judge0.conf:/judge0.conf' "$FILE" && pass "judge0.conf bind-mount present" || fail "judge0.conf bind-mount missing"
-# judge0-server depends_on — check service block or YAML anchor (x-judge0-common)
-node -e "
-  const fs = require('fs');
-  const yml = fs.readFileSync('$FILE','utf8');
-  const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
-  const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
-  const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
-    ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
-  if (block.includes('depends_on') && block.includes('postgres') && block.includes('redis')) {
-    process.exit(0);
-  } else {
-    process.exit(1);
-  }
-" && pass "judge0-server depends_on postgres and redis" || fail "judge0-server depends_on missing"
+# judge0-server depends_on — use docker compose config (merged YAML) when available
+if command -v docker &>/dev/null && docker compose -f "$FILE" config > /dev/null 2>&1; then
+  node -e "
+    const merged = require('child_process').execSync('docker compose -f $FILE config', {encoding:'utf8'});
+    const lines = merged.split(/\r?\n/);
+    let capture = false, block = '';
+    for (const line of lines) {
+      if (/^  judge0-server:/.test(line)) { capture = true; }
+      else if (capture && /^  \S/.test(line)) { break; }
+      if (capture) block += line + '\n';
+    }
+    if (block.includes('depends_on') && block.includes('postgres') && block.includes('redis')) {
+      process.exit(0);
+    } else {
+      process.exit(1);
+    }
+  " && pass "judge0-server depends_on postgres and redis (merged config)" || fail "judge0-server depends_on missing (merged config)"
+else
+  # Fallback: parse source YAML with anchor resolution
+  node -e "
+    const fs = require('fs');
+    const yml = fs.readFileSync('$FILE','utf8');
+    const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
+    const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
+    const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
+      ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
+    if (block.includes('depends_on') && block.includes('postgres') && block.includes('redis')) {
+      process.exit(0);
+    } else {
+      process.exit(1);
+    }
+  " && pass "judge0-server depends_on postgres and redis (source YAML)" || fail "judge0-server depends_on missing"
+fi
 
 # AC4: No judge0 host port mapping
 echo "--- AC4: No judge0 host port exposed ---"
@@ -116,17 +135,31 @@ node -e "
 
 # [MEDIUM] judge0 depends_on redis must use service_healthy (not service_started)
 echo "--- REVIEW: judge0 depends_on redis with service_healthy ---"
-node -e "
-  const fs = require('fs');
-  const yml = fs.readFileSync('$FILE','utf8');
-  const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
-  const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
-  const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
-    ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
-  // Check that depends_on section has redis with service_healthy
-  const hasRedisHealthy = /redis:\s*\n\s+condition:\s*service_healthy/.test(block);
-  process.exit(hasRedisHealthy ? 0 : 1);
-" && pass "judge0-server depends_on redis with service_healthy" || fail "judge0-server depends_on redis not using service_healthy"
+if command -v docker &>/dev/null && docker compose -f "$FILE" config > /dev/null 2>&1; then
+  node -e "
+    const merged = require('child_process').execSync('docker compose -f $FILE config', {encoding:'utf8'});
+    const lines = merged.split(/\r?\n/);
+    let capture = false, block = '';
+    for (const line of lines) {
+      if (/^  judge0-server:/.test(line)) { capture = true; }
+      else if (capture && /^  \S/.test(line)) { break; }
+      if (capture) block += line + '\n';
+    }
+    const hasRedisHealthy = /redis:\s*\n\s+condition:\s*service_healthy/.test(block);
+    process.exit(hasRedisHealthy ? 0 : 1);
+  " && pass "judge0-server depends_on redis with service_healthy (merged config)" || fail "judge0-server depends_on redis not using service_healthy (merged config)"
+else
+  node -e "
+    const fs = require('fs');
+    const yml = fs.readFileSync('$FILE','utf8');
+    const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
+    const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
+    const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
+      ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
+    const hasRedisHealthy = /redis:\s*\n\s+condition:\s*service_healthy/.test(block);
+    process.exit(hasRedisHealthy ? 0 : 1);
+  " && pass "judge0-server depends_on redis with service_healthy (source YAML)" || fail "judge0-server depends_on redis not using service_healthy"
+fi
 
 # AC7: backend-net bridge network
 echo "--- AC7: backend-net bridge network ---"
@@ -136,6 +169,38 @@ grep -q 'driver: bridge' "$FILE" && pass "backend-net uses bridge driver" || fai
 # [MEDIUM] DRY — judge0 common config should use YAML anchor (x-judge0-common)
 echo "--- REVIEW: DRY — judge0 YAML anchor ---"
 grep -q 'x-judge0-common' "$FILE" && pass "x-judge0-common YAML anchor defined" || fail "x-judge0-common YAML anchor missing"
+
+# [MEDIUM] Postgres healthcheck must use CMD exec form (not CMD-SHELL)
+echo "--- REVIEW: Postgres healthcheck uses CMD exec form ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const pgBlock = yml.match(/^  postgres:.*?(?=^  \w|\Z)/ms);
+  if (!pgBlock) { process.exit(1); }
+  if (pgBlock[0].includes('CMD-SHELL')) { process.exit(1); }
+  if (/\[\"CMD\",\s*\"pg_isready\"/.test(pgBlock[0])) { process.exit(0); }
+  process.exit(1);
+" && pass "postgres healthcheck uses CMD exec form" || fail "postgres healthcheck uses CMD-SHELL (unsafe)"
+
+# [MEDIUM] Postgres healthcheck must pass -U and -d via env vars (no hardcoded defaults)
+echo "--- REVIEW: Postgres healthcheck uses env vars for -U/-d ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const pgBlock = yml.match(/^  postgres:.*?(?=^  \w|\Z)/ms);
+  if (!pgBlock) { process.exit(1); }
+  const hc = pgBlock[0];
+  // Must have -U and -d flags with env var references
+  const hasUserFlag = /pg_isready.*-U.*\\\$\{POSTGRES_USER\}/.test(hc) || hc.includes('\"-U\", \"\${POSTGRES_USER}\"');
+  const hasDbFlag = /pg_isready.*-d.*\\\$\{POSTGRES_DB\}/.test(hc) || hc.includes('\"-d\", \"\${POSTGRES_DB}\"');
+  // Must NOT have hardcoded defaults in healthcheck line
+  const hasHardcodedDefault = /pg_isready.*:-codelearn/.test(hc);
+  process.exit((hasUserFlag && hasDbFlag && !hasHardcodedDefault) ? 0 : 1);
+" && pass "postgres healthcheck uses env vars for -U/-d (no hardcoded defaults)" || fail "postgres healthcheck missing -U/-d env vars or has hardcoded defaults"
+
+# [LOW] DRY — healthcheck timings should use YAML anchor (x-healthcheck-defaults)
+echo "--- REVIEW: DRY — healthcheck-defaults YAML anchor ---"
+grep -q 'x-healthcheck-defaults' "$FILE" && pass "x-healthcheck-defaults YAML anchor defined" || fail "x-healthcheck-defaults YAML anchor missing"
 
 # [LOW] Restart policy on services
 echo "--- REVIEW: Restart policy ---"
