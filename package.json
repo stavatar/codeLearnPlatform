@@ -1,0 +1,17 @@
+{
+  "name": "@codelearn/root",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "echo 'Use pnpm --filter <pkg> dev'",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test"
+  }
+}
