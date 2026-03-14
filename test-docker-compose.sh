@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# ATDD test for docker-compose.yml task
+# source: architecture.md#judge0-docker-bridge-network
+set -euo pipefail
+
+PASS=0
+FAIL=0
+
+pass() { PASS=$((PASS+1)); echo "  PASS: $1"; }
+fail() { FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
+
+FILE="docker-compose.yml"
+
+echo "=== docker-compose.yml ATDD Tests ==="
+
+# AC1: File exists
+echo "--- AC1: docker-compose.yml exists ---"
+[ -f "$FILE" ] && pass "docker-compose.yml exists" || fail "docker-compose.yml missing"
+
+# AC2: postgres service
+echo "--- AC2: postgres service ---"
+grep -q 'postgres:16-alpine' "$FILE" && pass "postgres image is postgres:16-alpine" || fail "postgres image not postgres:16-alpine"
+grep -q 'POSTGRES_USER' "$FILE" && pass "POSTGRES_USER env defined" || fail "POSTGRES_USER env missing"
+grep -q 'POSTGRES_PASSWORD' "$FILE" && pass "POSTGRES_PASSWORD env defined" || fail "POSTGRES_PASSWORD env missing"
+grep -q 'POSTGRES_DB' "$FILE" && pass "POSTGRES_DB env defined" || fail "POSTGRES_DB env missing"
+grep -q 'pgdata' "$FILE" && pass "pgdata volume referenced" || fail "pgdata volume missing"
+grep -q 'healthcheck' "$FILE" && pass "postgres healthcheck present" || fail "postgres healthcheck missing"
+
+# AC3: judge0-server service
+echo "--- AC3: judge0-server service ---"
+grep -q 'judge0-server' "$FILE" && pass "judge0-server service defined" || fail "judge0-server service missing"
+grep -q 'judge0/judge0' "$FILE" && pass "judge0 image used" || fail "judge0 image missing"
+grep -q 'judge0.conf:/judge0.conf' "$FILE" && pass "judge0.conf bind-mount present" || fail "judge0.conf bind-mount missing"
+# judge0-server depends_on — extract block between "judge0-server:" and next top-level service
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const match = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
+  if (match && match[0].includes('depends_on') && match[0].includes('postgres') && match[0].includes('redis')) {
+    process.exit(0);
+  } else {
+    process.exit(1);
+  }
+" && pass "judge0-server depends_on postgres and redis" || fail "judge0-server depends_on missing"
+
+# AC4: No judge0 host port mapping
+echo "--- AC4: No judge0 host port exposed ---"
+# Use node to parse YAML blocks and check for ports
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const lines = yml.split('\n');
+  let inService = '';
+  let hasPortsInJudge0 = false;
+  for (const line of lines) {
+    // Top-level service definition (2 spaces + name + colon)
+    if (/^  \w/.test(line) && !/^    /.test(line)) {
+      inService = line.trim().replace(':','');
+    }
+    if ((inService === 'judge0-server' || inService === 'judge0-worker') && /^\s+ports:/.test(line)) {
+      hasPortsInJudge0 = true;
+    }
+  }
+  process.exit(hasPortsInJudge0 ? 1 : 0);
+" && pass "no judge0 ports exposed on host" || fail "judge0 services expose ports"
+
+# AC5: judge0-worker service
+echo "--- AC5: judge0-worker service ---"
+grep -q 'judge0-worker' "$FILE" && pass "judge0-worker service defined" || fail "judge0-worker service missing"
+grep -q './scripts/workers' "$FILE" && pass "judge0-worker command includes ./scripts/workers" || fail "judge0-worker command missing ./scripts/workers"
+grep -qE 'replicas.*2|replicas: 2' "$FILE" && pass "judge0-worker replicas: 2" || fail "judge0-worker replicas not 2"
+
+# AC6: redis service
+echo "--- AC6: redis service ---"
+grep -q 'redis:7-alpine' "$FILE" && pass "redis image is redis:7-alpine" || fail "redis image not redis:7-alpine"
+
+# AC7: backend-net bridge network
+echo "--- AC7: backend-net bridge network ---"
+grep -q 'backend-net' "$FILE" && pass "backend-net network defined" || fail "backend-net network missing"
+grep -q 'driver: bridge' "$FILE" && pass "backend-net uses bridge driver" || fail "backend-net bridge driver missing"
+
+# AC8: docker compose config validates (optional — requires docker)
+echo "--- AC8: docker compose config validates ---"
+if command -v docker &>/dev/null; then
+  if docker compose -f "$FILE" config > /dev/null 2>&1; then
+    pass "docker compose config validates"
+  else
+    fail "docker compose config validation failed"
+  fi
+else
+  echo "  SKIP: docker not available, skipping config validation"
+fi
+
+echo ""
+echo "=== Results: $PASS passed, $FAIL failed ==="
+[ "$FAIL" -eq 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
+exit $FAIL

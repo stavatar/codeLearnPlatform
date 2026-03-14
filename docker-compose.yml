@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: codelearn
+      POSTGRES_PASSWORD: codelearn
+      POSTGRES_DB: codelearn
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codelearn -d codelearn"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - backend-net
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - backend-net
+
+  judge0-server:
+    image: judge0/judge0:latest
+    volumes:
+      - ./docker/judge0/judge0.conf:/judge0.conf:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - backend-net
+
+  judge0-worker:
+    image: judge0/judge0:latest
+    command: ./scripts/workers
+    volumes:
+      - ./docker/judge0/judge0.conf:/judge0.conf:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    deploy:
+      replicas: 2
+    networks:
+      - backend-net
+
+volumes:
+  pgdata:
+
+networks:
+  backend-net:
+    driver: bridge
