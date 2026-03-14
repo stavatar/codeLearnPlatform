@@ -46,4 +46,18 @@ describe("createApp", () => {
 
     expect(response.headers["access-control-allow-origin"]).toBeDefined();
   });
+
+  it("rejects CORS_ORIGIN wildcard '*'", async () => {
+    const original = process.env.CORS_ORIGIN;
+    process.env.CORS_ORIGIN = "*";
+    try {
+      await expect(createApp()).rejects.toThrow(/CORS_ORIGIN/);
+    } finally {
+      if (original === undefined) {
+        delete process.env.CORS_ORIGIN;
+      } else {
+        process.env.CORS_ORIGIN = original;
+      }
+    }
+  });
 });

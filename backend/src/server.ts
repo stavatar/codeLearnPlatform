@@ -13,8 +13,11 @@ async function start(): Promise<void> {
   const port = parsePort(process.env.PORT);
   const app = await createApp();
 
+  let closing = false;
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, async () => {
+      if (closing) return;
+      closing = true;
       app.log.info(`Received ${signal}, shutting down...`);
       try {
         await app.close();
