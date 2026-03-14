@@ -1,5 +1,24 @@
 {
   "name": "@codelearn/backend",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon",
+    "build": "tsc",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "fastify": "^5.8.2",
+    "@prisma/client": "^7.5.0",
+    "zod": "^3.25.67",
+    "pino": "^9.6.0"
+  },
+  "devDependencies": {
+    "prisma": "^7.5.0",
+    "typescript": "^5.8.3",
+    "ts-node": "^10.9.2",
+    "nodemon": "^3.1.10",
+    "@types/node": "^22.15.32"
+  }
 }
