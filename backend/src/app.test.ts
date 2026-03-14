@@ -3,10 +3,13 @@ import { createApp } from "./app.js";
 import type { FastifyInstance } from "fastify";
 
 describe("createApp", () => {
-  let app: FastifyInstance;
+  let app: FastifyInstance | undefined;
 
   afterEach(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+      app = undefined;
+    }
   });
 
   it("GET /api/v1/health returns 200 with {status: \"ok\"}", async () => {

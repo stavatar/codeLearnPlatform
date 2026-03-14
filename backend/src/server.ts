@@ -1,8 +1,7 @@
 import { createApp } from "./app.js";
 
 function parsePort(raw: string | undefined): number {
-  const fallback = 3000;
-  if (raw === undefined || raw === "") return fallback;
+  if (raw === undefined || raw === "") return 3000;
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
     throw new Error(`Invalid PORT value: "${raw}"`);
@@ -15,23 +14,22 @@ async function start(): Promise<void> {
   const app = await createApp();
 
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
-    process.on(signal, () => {
+    process.on(signal, async () => {
       app.log.info(`Received ${signal}, shutting down...`);
-      app.close().then(() => {
+      try {
+        await app.close();
         process.exit(0);
-      }).catch((err) => {
+      } catch (err) {
         app.log.error(err, "Error during shutdown");
         process.exit(1);
-      });
+      }
     });
   }
 
-  try {
-    await app.listen({ port, host: "0.0.0.0" });
-  } catch (err) {
-    app.log.error(err);
-    process.exit(1);
-  }
+  await app.listen({ port, host: "0.0.0.0" });
 }
 
-start();
+start().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});
