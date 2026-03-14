@@ -1,0 +1,3012 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LearnPractics — Enhanced Focused Mode Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* ===== DESIGN TOKENS ===== */
+  :root {
+    --bg-base: #1a1b26;
+    --bg-surface: #24253a;
+    --bg-elevated: #2f3050;
+    --bg-hover: #383a5c;
+    --bg-input: #16172a;
+    --border: #3d3e5c;
+    --border-subtle: #2e2f48;
+    --border-focus: #3B82F6;
+    --text-primary: #e1e2e8;
+    --text-secondary: #b0b1c8; /* Nav-Fix #5: improved contrast ≈5.2:1 for WCAG AA */
+    --text-muted: #8b8ca6;
+    --accent: #4a78e0;
+    --accent-hover: #3d68cc;
+    --accent-muted: rgba(74,120,224,0.12);
+    --radius-pill: 100px;
+    --success: #34d399;
+    --success-bg: rgba(52,211,153,0.18);
+    --error: #f87171;
+    --error-bg: rgba(248,113,113,0.14);
+    --warning: #fbbf24;
+    --warning-bg: rgba(251,191,36,0.14);
+    --topic-collections: #fb923c;
+    --topic-streams: #2dd4bf;
+    --topic-oop: #a78bfa;
+    --topic-exceptions: #f87171;
+    --topic-generics: #60a5fa;
+    --topic-multithreading: #f472b6;
+    --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-code: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --radius-xs: 4px;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.35);
+    --shadow-lg: 0 8px 30px rgba(0,0,0,0.45);
+    --transition: 150ms ease;
+  }
+
+  /* Nav-Fix #7: focus-visible states for keyboard navigation */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font-ui);
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    height: 100vh;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ===== PAGE ROUTER ===== */
+  .page { display: none; height: 100vh; flex-direction: column; }
+  .page.active { display: flex; }
+
+  /* ===== SCROLLBAR ===== */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  /* ===== TOP NAV (shared) ===== */
+  /* Declutter #10: navbar height 48px */
+  .topnav {
+    height: 48px;
+    min-height: 48px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    font-size: 14px;
+    z-index: 100;
+    /* Declutter #4: box-shadow removed from topnav */
+    box-shadow: none;
+    position: relative;
+  }
+  /* Declutter #3: gradient strip removed */
+  .topnav::before {
+    display: none;
+  }
+  /* UX-Fix #1 */
+  .topnav-btn {
+    background: none; border: none; color: var(--text-primary);
+    cursor: pointer; font-size: 14px; font-family: var(--font-ui);
+    padding: 6px 12px; border-radius: var(--radius-sm);
+    font-weight: 500;
+    transition: background var(--transition), color var(--transition), border-color var(--transition);
+    white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .topnav-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+  /* Nav-Fix #6: normalize unicode emoji icons */
+  .topnav-btn .icon, .topnav-tab .icon {
+    font-style: normal;
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  /* Unified nav group — always on the left, same position on every page */
+  /* UX-Fix #2: position relative for avatar dropdown */
+  .topnav-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 0;
+    height: 100%;
+    position: relative;
+  }
+  /* UX-Fix #1 */
+  .topnav-tab {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    min-height: 44px;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    transition: color var(--transition), border-color var(--transition), background var(--transition);
+    position: relative;
+  }
+  .topnav-tab:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+  .topnav-tab.active {
+    color: var(--text-primary);
+    border-bottom: 2px solid var(--accent);
+  }
+
+  /* Toggle button within page (e.g. task panel toggle) */
+  .topnav-toggle {
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    position: relative;
+  }
+  .topnav-toggle.active {
+    background: var(--bg-hover);
+    border-bottom: 2px solid var(--accent);
+  }
+  /* Declutter #11: Pill "Задание" — ghost-стиль */
+  .topnav-panel-toggle {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer; font-size: 14px; font-family: var(--font-ui);
+    padding: 6px 16px; border-radius: var(--radius-pill);
+    font-weight: 500;
+    transition: background var(--transition), color var(--transition), border-color var(--transition);
+    white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+    margin-right: 8px;
+    border: 1px solid transparent;
+  }
+  .topnav-panel-toggle:hover {
+    background: var(--bg-hover);
+    border-color: transparent;
+    color: var(--text-primary);
+  }
+  .topnav-panel-toggle.active {
+    background: var(--bg-hover);
+    border-color: transparent;
+    color: var(--text-primary);
+  }
+  .topnav-panel-toggle .chevron {
+    font-size: 10px;
+    transition: transform var(--transition);
+  }
+  .topnav-link {
+    /* Additional nav links */
+  }
+
+  .topnav-breadcrumb {
+    color: var(--text-secondary);
+    display: flex; align-items: center; gap: 8px;
+    flex: 1; min-width: 0;
+  }
+  .topnav-breadcrumb .topic { font-weight: 600; }
+  .topnav-breadcrumb .sep { color: var(--text-muted); font-size: 12px; }
+  .topnav-breadcrumb .task-name { color: var(--text-primary); font-weight: 600; font-size: 14px; }
+  /* .topnav-right removed — all elements now in topnav-group + topnav-context */
+  .topnav-avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    display: flex; align-items: center;
+    justify-content: center; font-size: 12px; font-weight: 700;
+    color: #fff; cursor: pointer;
+    transition: transform var(--transition);
+  }
+  .topnav-avatar:hover { transform: scale(1.1); }
+  /* Nav-Fix #4: Avatar dropdown menu */
+  .topnav-avatar-wrapper {
+    position: relative;
+  }
+  /* UX-Fix #2: dropdown repositioned relative to topnav-group */
+  .avatar-dropdown {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 200px;
+    box-shadow: var(--shadow-lg);
+    z-index: 200;
+    padding: 6px 0;
+  }
+  .avatar-dropdown.visible { display: block; }
+  .avatar-dropdown-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--text-primary);
+    cursor: pointer;
+    background: none; border: none; width: 100%;
+    font-family: var(--font-ui);
+    transition: background var(--transition);
+  }
+  .avatar-dropdown-item:hover { background: var(--accent-muted); }
+  .avatar-dropdown hr {
+    border: none;
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 4px 8px;
+  }
+
+  /* ===== EDITOR PAGE ===== */
+  .editor-page { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+  /* Task description panel (collapsible top) */
+  .task-panel {
+    background: var(--bg-elevated);
+    /* Declutter #4: box-shadow removed from task-panel */
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+    box-shadow: none;
+  }
+  .task-panel.collapsed { max-height: 0 !important; border-bottom: none; }
+  .task-panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .task-panel-header:hover { background: var(--bg-hover); }
+  .task-panel-header h3 {
+    font-size: 16px; font-weight: 700; color: #fff;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .task-panel-toggle {
+    background: none; border: none; color: var(--text-muted);
+    cursor: pointer; font-size: 14px;
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--radius-xs);
+    transition: background var(--transition);
+  }
+  .task-panel-toggle:hover { background: var(--bg-hover); }
+  .task-panel-body {
+    padding: 0 20px 16px;
+    font-size: 14px; line-height: 1.7;
+    color: var(--text-primary);
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .task-panel-body code {
+    background: var(--bg-input);
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    font-family: var(--font-code);
+    font-size: 13px;
+    color: var(--topic-collections);
+  }
+  .task-panel-body .example {
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    margin: 12px 0;
+    font-family: var(--font-code);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre;
+  }
+  /* Declutter #6: Скрыть дублирующие теги в панели задания */
+  .task-panel .task-tag {
+    display: none;
+  }
+  .task-tag {
+    display: inline-flex; align-items: center;
+    padding: 4px 12px; gap: 4px;
+    border-radius: 100px; font-size: 11px; font-weight: 600;
+    margin-right: 6px;
+  }
+
+  /* Fix #4: Collapsed task panel indicator bar */
+  .task-panel-collapsed-bar {
+    display: none;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 28px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    gap: 8px;
+    user-select: none;
+    transition: background var(--transition);
+  }
+  .task-panel-collapsed-bar:hover { background: var(--bg-hover); }
+  .task-panel-collapsed-bar.visible { display: flex; }
+
+  /* Code editor area */
+  .code-area {
+    flex: 1; display: flex; flex-direction: column;
+    overflow: hidden; position: relative;
+  }
+  .code-editor-wrapper {
+    flex: 1; display: flex; overflow: hidden;
+  }
+  .line-numbers {
+    width: 52px; min-width: 52px;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 0;
+    text-align: right;
+    font-family: var(--font-code);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    user-select: none;
+    overflow: hidden;
+  }
+  .line-numbers span {
+    display: block; padding-right: 14px;
+  }
+  .line-numbers span.active { color: var(--text-primary); }
+  .line-numbers span.error-line { color: var(--error); }
+
+  /* Syntax highlighting container */
+  .code-editor-container {
+    flex: 1; position: relative; overflow: hidden;
+  }
+  .code-textarea {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: transparent;
+    border: none; outline: none; resize: none;
+    font-family: var(--font-code);
+    font-size: 14px; line-height: 1.5;
+    color: transparent;
+    caret-color: var(--text-primary);
+    padding: 16px 16px;
+    tab-size: 4;
+    overflow: auto;
+    z-index: 2;
+    white-space: pre;
+  }
+  .code-textarea::selection { background: rgba(91,138,245,0.3); }
+  .code-highlight {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: var(--bg-base);
+    font-family: var(--font-code);
+    font-size: 14px; line-height: 1.5;
+    color: var(--text-primary);
+    padding: 16px 16px;
+    overflow: auto;
+    white-space: pre;
+    z-index: 1;
+    pointer-events: none;
+  }
+  /* Syntax colors */
+  .hl-keyword { color: #c678dd; font-weight: 500; }
+  .hl-type { color: #e5c07b; }
+  .hl-string { color: #98c379; }
+  .hl-number { color: #d19a66; }
+  .hl-comment { color: #7a7e8c; font-style: italic; }
+  .hl-method { color: #61afef; }
+  .hl-annotation { color: #e06c75; }
+  .hl-paren { color: var(--text-muted); }
+
+  /* Action bar */
+  .action-bar {
+    height: 48px; min-height: 48px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center;
+    padding: 0 16px; gap: 8px;
+    /* Declutter #4: box-shadow removed from action-bar */
+    box-shadow: none;
+    border-bottom: none; /* достаточно верхнего border */
+  }
+  .btn {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent;
+    transition: all var(--transition);
+    display: flex; align-items: center; gap: 7px;
+    line-height: 1;
+    height: 36px;
+  }
+  .btn-run {
+    background: rgba(52,211,153,0.1); color: var(--success);
+    border-color: rgba(52,211,153,0.35);
+  }
+  .btn-run:hover { background: var(--success); color: #111; border-color: var(--success); }
+  .btn-run .btn-icon { font-size: 11px; }
+  .btn-submit {
+    background: var(--accent); color: #fff;
+    border-color: var(--accent);
+    box-shadow: 0 2px 8px rgba(91,138,245,0.3);
+  }
+  .btn-submit:hover { background: var(--accent-hover); box-shadow: 0 2px 12px rgba(91,138,245,0.45); }
+  .btn-reset {
+    background: none; color: var(--text-secondary);
+    border-color: var(--border-subtle);
+    padding: 8px 16px;
+  }
+  .btn-reset:hover { background: var(--bg-hover); color: var(--text-secondary); border-color: var(--border); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+  .action-sep { width: 1px; height: 22px; background: var(--border); }
+  .action-info {
+    font-size: 13px; color: var(--text-muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .action-spacer { flex: 1; }
+  /* Declutter #8: shortcut hints hidden by default, visible on action-bar hover */
+  .shortcut-hint {
+    font-size: 12px; color: var(--text-muted);
+    background: var(--bg-input); padding: 4px 8px;
+    border-radius: var(--radius-xs); font-family: var(--font-code);
+    border: 1px solid var(--border-subtle);
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  .action-bar:hover .shortcut-hint {
+    opacity: 0.7;
+  }
+
+  /* Bottom panel (resizable) */
+  .bottom-panel {
+    background: var(--bg-surface);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    transition: height 0.2s ease;
+    /* Declutter #4: box-shadow removed from bottom-panel */
+    box-shadow: none;
+    border-top: 1px solid var(--border);
+  }
+  /* Fix #4: collapsed bottom panel shows tabs (40px) */
+  .bottom-panel.collapsed { height: 40px !important; }
+  .bottom-panel.collapsed .bp-content,
+  .bottom-panel.collapsed .success-banner { display: none !important; }
+  .bottom-panel-tabs {
+    display: flex; align-items: center;
+    border-bottom: 1px solid var(--border);
+    min-height: 40px;
+    padding: 0 16px;
+    gap: 0;
+  }
+  .bp-tab {
+    padding: 8px 14px; font-size: 13px;
+    color: var(--text-muted); cursor: pointer;
+    border-bottom: 2px solid transparent;
+    font-family: var(--font-ui);
+    background: none; border-top: none; border-left: none; border-right: none;
+    transition: color var(--transition);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .bp-tab:hover { color: var(--text-secondary); }
+  .bp-tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+  .bp-tab .tab-icon { font-size: 14px; opacity: 0.7; }
+  .bp-tab .badge {
+    display: inline-block; margin-left: 4px;
+    padding: 1px 6px; border-radius: 10px;
+    font-size: 11px; font-weight: 700;
+  }
+  .bp-tab .badge-success { background: var(--success-bg); color: var(--success); }
+  .bp-tab .badge-error { background: var(--error-bg); color: var(--error); }
+  .bp-tabs-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  .bp-close {
+    background: none; border: none; color: var(--text-muted);
+    cursor: pointer; font-size: 14px; padding: 0; border-radius: var(--radius-xs);
+    width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+    transition: all var(--transition);
+  }
+  .bp-close:hover { background: var(--bg-hover); color: var(--text-secondary); }
+  .bp-content {
+    flex: 1; overflow-y: auto; padding: 12px 16px;
+    font-family: var(--font-code); font-size: 13px;
+    line-height: 1.7;
+  }
+  .bp-content-tab { display: none; }
+  .bp-content-tab.active { display: block; }
+
+  /* Console output styling */
+  .console-line { padding: 2px 0; }
+  .console-line.stdout { color: var(--text-primary); }
+  .console-line.stderr { color: var(--error); }
+  .console-line.info { color: var(--text-muted); font-style: italic; }
+  .console-line.success { color: var(--success); }
+  .console-line.system { color: var(--accent); }
+
+  /* Test results */
+  .test-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 0;
+    font-family: var(--font-code); font-size: 13px;
+  }
+  .test-icon { font-size: 16px; width: 22px; text-align: center; flex-shrink: 0; }
+  .test-icon.pass { color: var(--success); }
+  .test-icon.fail { color: var(--error); }
+  .test-name { color: var(--text-primary); }
+  .test-time { color: var(--text-muted); margin-left: auto; font-size: 12px; }
+  .test-expected {
+    margin-left: 32px; padding: 8px 12px;
+    background: var(--bg-input); border-radius: var(--radius-xs);
+    font-size: 12px; color: var(--text-secondary);
+    margin-bottom: 8px;
+    border-left: 2px solid var(--error);
+  }
+
+  /* Success banner */
+  .success-banner {
+    display: none;
+    background: var(--success-bg);
+    border: 1px solid rgba(52,211,153,0.35);
+    border-radius: var(--radius);
+    padding: 24px 24px;
+    margin: 12px 16px;
+    text-align: center;
+    box-shadow: 0 0 24px rgba(52,211,153,0.1);
+    animation: successPulse 0.4s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .success-banner.visible { display: block; }
+  @keyframes successPulse {
+    0% { transform: scale(0.96); opacity: 0; }
+    50% { transform: scale(1.01); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  /* Fix #10: Bigger animated check */
+  .success-banner .success-check-icon {
+    font-size: 48px;
+    display: inline-block;
+    animation: checkBounce 0.5s ease;
+    margin-bottom: 8px;
+  }
+  @keyframes checkBounce {
+    0% { transform: scale(0); opacity: 0; }
+    50% { transform: scale(1.3); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  /* Fix #10: confetti dots */
+  .success-banner::before,
+  .success-banner::after {
+    content: '';
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    animation: confettiFall 1.5s ease infinite;
+  }
+  .success-banner::before {
+    background: var(--accent);
+    top: -6px; left: 25%;
+    animation-delay: 0s;
+  }
+  .success-banner::after {
+    background: #fbbf24;
+    top: -6px; left: 65%;
+    animation-delay: 0.3s;
+  }
+  @keyframes confettiFall {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(120px) rotate(360deg); opacity: 0; }
+  }
+  .success-banner h3 { color: var(--success); font-size: 20px; margin-bottom: 8px; }
+  .success-banner p { color: var(--text-secondary); font-size: 14px; margin-bottom: 16px; }
+  .success-actions { display: flex; gap: 10px; justify-content: center; }
+  .btn-outline {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: none; color: var(--accent); border: 1px solid var(--accent);
+    transition: all var(--transition);
+  }
+  .btn-outline:hover { background: var(--accent-muted); }
+  .btn-success-action {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: var(--success); color: #111; border: 1px solid var(--success);
+    box-shadow: 0 2px 8px rgba(52,211,153,0.3);
+    transition: all var(--transition);
+  }
+  .btn-success-action:hover { opacity: 0.9; box-shadow: 0 2px 14px rgba(52,211,153,0.4); }
+
+  /* Fix #1: Primary CTA button */
+  .btn-primary {
+    padding: 10px 24px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 14px; font-weight: 600;
+    cursor: pointer;
+    background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    box-shadow: 0 2px 8px rgba(91,138,245,0.3);
+    transition: all var(--transition);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .btn-primary:hover { background: var(--accent-hover); box-shadow: 0 2px 14px rgba(91,138,245,0.45); transform: translateY(-1px); }
+
+  /* Fix #1: Ghost button */
+  .btn-ghost {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: none; color: var(--text-secondary); border: 1px solid var(--border);
+    transition: all var(--transition);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--text-muted); }
+
+  /* Loading / progress */
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress-bar {
+    height: 4px; background: var(--bg-input);
+    border-radius: 2px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; background: linear-gradient(90deg, var(--accent), #8b5cf6);
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  /* ===== CONTEXT MENU ===== */
+  .ctx-menu {
+    display: none; position: fixed;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 0;
+    min-width: 240px;
+    box-shadow: var(--shadow-lg);
+    z-index: 9999;
+    font-size: 13px;
+    backdrop-filter: blur(8px);
+  }
+  .ctx-menu.visible { display: block; }
+  .ctx-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px; cursor: pointer;
+    color: var(--text-primary);
+    transition: background var(--transition);
+    gap: 20px;
+  }
+  .ctx-item:hover { background: var(--accent-muted); }
+  .ctx-item:hover .ctx-shortcut { color: var(--text-secondary); }
+  .ctx-shortcut { color: var(--text-muted); font-size: 12px; font-family: var(--font-code); }
+  .ctx-sep { height: 1px; background: var(--border-subtle); margin: 4px 8px; }
+  .ctx-item.danger { color: var(--error); }
+  .ctx-item.danger:hover { background: var(--error-bg); }
+  .ctx-item-label { display: flex; align-items: center; gap: 10px; }
+  .ctx-icon { width: 16px; text-align: center; font-size: 13px; color: var(--text-muted); }
+  .ctx-item:hover .ctx-icon { color: var(--text-primary); }
+
+  /* ===== CATALOG PAGE ===== */
+  .catalog-page { flex: 1; overflow-y: auto; padding: 32px 40px; }
+  .catalog-header { margin-bottom: 28px; }
+  .catalog-header h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .catalog-header p { color: var(--text-secondary); font-size: 14px; }
+  .catalog-stats {
+    display: flex; gap: 20px; margin: 18px 0;
+    font-size: 14px; color: var(--text-secondary);
+  }
+  .catalog-stats span strong { color: var(--text-primary); }
+  .catalog-progress {
+    width: 100%; max-width: 400px;
+  }
+  /* Fix #13: Progress bar label container */
+  .catalog-progress-wrapper {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; max-width: 400px;
+  }
+  .catalog-progress-wrapper .progress-bar { flex: 1; }
+  .catalog-progress-label {
+    font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap;
+  }
+
+  /* Fix #12: Catalog search */
+  .catalog-search {
+    margin: 14px 0 0 0;
+    width: 100%; max-width: 400px;
+    padding: 8px 14px 8px 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    outline: none;
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .catalog-search-wrapper {
+    position: relative;
+    width: 100%; max-width: 400px;
+    margin-top: 14px;
+  }
+  .catalog-search-wrapper::before {
+    content: '\1F50D';
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0.5;
+  }
+
+  .topic-section { margin-bottom: 32px; }
+  .topic-title {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 14px; padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .topic-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    /* Declutter #5: glow removed from topic-dots */
+    box-shadow: none;
+  }
+  .topic-title h2 { font-size: 16px; font-weight: 600; }
+  .topic-progress {
+    margin-left: auto; font-size: 13px; color: var(--text-muted);
+  }
+  .task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 12px; }
+  .task-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: 16px 16px;
+    cursor: pointer;
+    transition: all var(--transition);
+    display: flex; flex-direction: column; gap: 8px;
+    box-shadow: var(--shadow-sm);
+  }
+  .task-card:hover {
+    border-color: var(--accent);
+    background: var(--bg-elevated);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+  .task-card.completed { border-left: 3px solid var(--success); }
+  .task-card-title {
+    font-size: 14px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .task-card-title .check { color: var(--success); font-size: 15px; }
+  .task-card-meta {
+    display: flex; gap: 8px; font-size: 12px; color: var(--text-muted);
+    align-items: center;
+  }
+  .task-type-badge {
+    font-size: 11px; padding: 4px 8px;
+    border-radius: 10px; font-weight: 600;
+    background: var(--bg-hover); color: var(--text-secondary);
+    display: flex; align-items: center; gap: 4px;
+  }
+  .task-type-icon { font-size: 11px; }
+
+  /* ===== PROFILE PAGE ===== */
+  .profile-page { flex: 1; overflow-y: auto; padding: 32px 40px; }
+  .profile-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: 28px;
+    display: flex; gap: 24px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow-sm);
+  }
+  .profile-avatar {
+    width: 68px; height: 68px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    display: flex; align-items: center;
+    justify-content: center; font-size: 26px; font-weight: 700; color: #fff;
+    flex-shrink: 0;
+    box-shadow: 0 4px 16px rgba(91,138,245,0.3);
+  }
+  .profile-info h2 { font-size: 20px; margin-bottom: 4px; }
+  .profile-info p { color: var(--text-secondary); font-size: 14px; }
+
+  /* Fix #1: Profile CTA section */
+  .profile-cta {
+    margin-bottom: 24px;
+    text-align: center;
+  }
+
+  .profile-stats-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+    margin-top: 20px;
+  }
+  .stat-box {
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius); padding: 20px; text-align: center;
+    box-shadow: var(--shadow-sm);
+    transition: transform var(--transition), box-shadow var(--transition);
+  }
+  .stat-box:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .stat-box .num { font-size: 32px; font-weight: 700; color: var(--accent); }
+  .stat-box .label { font-size: 13px; color: var(--text-muted); margin-top: 8px; }
+  .topic-progress-section { margin-top: 28px; }
+  .topic-progress-section h3 { font-size: 16px; margin-bottom: 16px; font-weight: 600; }
+  /* Fix #1: clickable progress bars */
+  .topic-progress-bar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    cursor: pointer;
+    border-radius: var(--radius-xs);
+    transition: background var(--transition);
+  }
+  .topic-progress-bar:hover {
+    background: var(--bg-hover);
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .topic-progress-bar .name { width: 140px; font-size: 14px; font-weight: 500; }
+  .topic-progress-bar .bar {
+    flex: 1; height: 10px; background: var(--bg-input);
+    border-radius: 5px; overflow: hidden;
+  }
+  .topic-progress-bar .bar-fill {
+    height: 100%; border-radius: 5px;
+    transition: width 0.5s ease;
+  }
+  .topic-progress-bar .pct { width: 44px; text-align: right; font-size: 13px; color: var(--text-muted); font-weight: 500; }
+  /* Fix #1: "Solve task" link next to fraction */
+  .topic-solve-link {
+    font-size: 12px; color: var(--accent);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity var(--transition);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .topic-progress-bar:hover .topic-solve-link { opacity: 1; }
+
+  /* ===== SOLUTIONS ===== */
+  .solutions-page { flex: 1; overflow-y: auto; padding: 20px; }
+  .solution-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .solution-card-header {
+    padding: 12px 16px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: var(--text-secondary);
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .solution-code {
+    padding: 14px 16px;
+    font-family: var(--font-code); font-size: 13px;
+    line-height: 1.6; color: var(--text-primary);
+    white-space: pre; overflow-x: auto;
+    background: var(--bg-base);
+  }
+
+  /* Fix #6: Solutions bottom bar */
+  .solutions-bottom-bar {
+    display: flex; align-items: center; justify-content: center;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  /* ===== NOTIFICATION TOAST ===== */
+  .toast {
+    display: none; position: fixed;
+    top: 60px; right: 20px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    font-size: 14px;
+    box-shadow: var(--shadow-lg);
+    z-index: 999;
+    animation: slideIn 0.3s ease;
+    max-width: 360px;
+  }
+  .toast.visible { display: flex; align-items: center; gap: 10px; }
+  .toast.toast-success { border-color: rgba(52,211,153,0.5); }
+  .toast.toast-error { border-color: rgba(248,113,113,0.5); }
+  .toast-icon { font-size: 16px; flex-shrink: 0; }
+  @keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  /* Fix #15: Toast fade-out animation */
+  @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(40px); opacity: 0; } }
+  .toast.toast-hiding { animation: slideOut 0.3s ease forwards; }
+
+  /* ===== RESIZE HANDLE ===== */
+  .resize-handle {
+    height: 6px; cursor: ns-resize;
+    background: var(--bg-base);
+    position: relative;
+    z-index: 10;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .resize-handle::after {
+    content: '';
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 40px; height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    opacity: 0;
+    transition: opacity var(--transition);
+  }
+  .resize-handle:hover::after, .resize-handle.active::after {
+    opacity: 1;
+    background: var(--accent);
+  }
+
+  /* ===== QUEUE OVERLAY ===== */
+  .queue-overlay {
+    display: none; position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(26,27,38,0.88);
+    z-index: 50;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    backdrop-filter: blur(4px);
+  }
+  .queue-overlay.visible { display: flex; }
+  .queue-overlay .spinner { width: 36px; height: 36px; border-width: 3px; }
+  .queue-overlay p { font-size: 14px; color: var(--text-secondary); }
+  .queue-overlay .queue-pos { font-size: 24px; font-weight: 700; color: var(--accent); }
+  /* Fix #11: Queue cancel button */
+  .queue-cancel-btn {
+    margin-top: 8px;
+    padding: 8px 20px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: none; color: var(--text-secondary); border: 1px solid var(--border);
+    transition: all var(--transition);
+  }
+  .queue-cancel-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--text-muted); }
+
+  /* UX-Fix #2: Composite profile tab with mini-avatar */
+  .topnav-tab--profile {
+    gap: 8px;
+  }
+  .topnav-mini-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    margin-left: 4px;
+  }
+  .topnav-chevron {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-left: -2px;
+  }
+
+  /* Declutter #1: Now Playing bar removed — all related CSS deleted.
+     padding-bottom compensation on catalog/profile/solutions pages also removed. */
+
+  /* Navbar context zone (pill area after tabs separator) */
+  .topnav-context {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    border-left: 1px solid var(--border);
+    height: 100%;
+  }
+  .topnav-active-task {
+    background: var(--accent-muted);
+    border: 1px solid rgba(74, 120, 224, 0.25);
+    border-radius: var(--radius-pill);
+    padding: 6px 16px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--accent);
+    cursor: pointer;
+    transition: background var(--transition), border-color var(--transition);
+    white-space: nowrap;
+    max-width: 360px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topnav-active-task:hover {
+    background: rgba(74, 120, 224, 0.2);
+    border-color: var(--accent);
+  }
+  .topnav-context-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* ===== PREVIEW PAGE ===== */
+  .preview-page {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+  .preview-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .preview-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+  }
+  .preview-card h1 {
+    font-size: 24px;
+    margin-bottom: 12px;
+  }
+  .preview-meta {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .preview-meta span {
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+  }
+  .preview-description {
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 24px;
+  }
+  .preview-description h3 {
+    color: var(--text-primary);
+    margin: 16px 0 8px;
+    font-size: 16px;
+  }
+  .preview-description ul {
+    padding-left: 20px;
+    margin: 8px 0;
+  }
+  .preview-description li {
+    margin-bottom: 4px;
+  }
+  .preview-description code {
+    background: var(--bg-elevated);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: var(--font-code);
+    font-size: 13px;
+  }
+  .preview-example {
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    font-family: var(--font-code);
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  .preview-warning {
+    background: var(--warning-bg);
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--warning);
+    font-size: 13px;
+  }
+  .preview-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  /* NextTask #2: next-task-section in success banner */
+  .next-task-section {
+    margin-top: 20px;
+    padding-top: 16px;
+    display: none;
+    text-align: left;
+  }
+  .next-task-divider {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .next-task-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .next-task-progress {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .next-task-progress .progress-bar-mini {
+    width: 120px;
+    height: 4px;
+    background: var(--bg-input);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .next-task-progress .progress-bar-mini-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 300ms ease;
+  }
+  .next-task-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background var(--transition), border-color var(--transition);
+    text-align: left;
+    font-family: var(--font-ui);
+    color: var(--text-primary);
+  }
+  .next-task-card:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+  }
+  .next-task-arrow {
+    font-size: 18px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .next-task-title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .next-task-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .next-task-alternatives {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 10px;
+  }
+  .next-task-alternatives a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color var(--transition);
+  }
+  .next-task-alternatives a:hover {
+    color: var(--accent);
+  }
+
+  /* NextTask #3: stuck hint for partial results */
+  .stuck-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .stuck-hint a {
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+  .stuck-hint a:hover {
+    color: var(--accent);
+  }
+
+  /* NextTask #4: solutions footer */
+  .solutions-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 24px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+  }
+  .solutions-footer-progress {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+  }
+
+  /* NextTask #6: topic complete message */
+  .topic-complete-msg {
+    font-size: 16px;
+    color: var(--success);
+    margin-bottom: 12px;
+  }
+
+  /* === UX-Fix #6: Action bar — "Следующая задача" always visible === */
+  /* Default state: ghost button on the right side */
+  .btn-next-task {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: none; color: var(--text-secondary); border: 1px solid transparent;
+    transition: all var(--transition);
+    display: flex; align-items: center; gap: 7px;
+    line-height: 1; height: 36px;
+    margin-left: auto;
+  }
+  .btn-next-task:hover { color: var(--text-primary); background: var(--bg-hover); }
+  /* Solved state: promote to success hero button */
+  .action-bar.task-solved .btn-next-task {
+    background: var(--success); color: #111; border-color: var(--success);
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(52,211,153,0.3);
+    animation: subtlePulse 2s ease-in-out infinite;
+  }
+  .action-bar.task-solved .btn-next-task:hover {
+    opacity: 0.9; box-shadow: 0 2px 14px rgba(52,211,153,0.5);
+  }
+  @keyframes subtlePulse {
+    0%, 100% { box-shadow: 0 2px 8px rgba(52,211,153,0.3); }
+    50% { box-shadow: 0 2px 16px rgba(52,211,153,0.5); }
+  }
+  /* Solved state: hide run/submit, show solved extras */
+  .action-bar.task-solved .btn-run,
+  .action-bar.task-solved .btn-submit,
+  .action-bar.task-solved .action-sep,
+  .action-bar.task-solved .shortcut-hint {
+    display: none !important;
+  }
+  .action-bar .solved-extras {
+    display: none; align-items: center; gap: 8px;
+  }
+  .action-bar.task-solved .solved-extras {
+    display: flex;
+  }
+  .solved-indicator {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600; color: var(--success);
+  }
+  .btn-solutions {
+    padding: 8px 16px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    background: none; color: var(--text-primary); border: 1px solid var(--border);
+    transition: all var(--transition); height: 36px;
+  }
+  .btn-solutions:hover { background: var(--bg-hover); }
+
+  /* === UX-Fix #7: Task description body styling === */
+  .task-panel-body .task-description-body {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+  .task-panel-body .task-description-body strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  /* === UX-Fix #8: Scroll indicator for task panel === */
+  .task-panel-body {
+    position: relative;
+  }
+  .task-panel-body-wrapper {
+    position: relative;
+    overflow: hidden;
+  }
+  .task-panel-body-wrapper::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 48px;
+    background: linear-gradient(to bottom, transparent, var(--bg-elevated));
+    pointer-events: none;
+    z-index: 2;
+    transition: opacity 0.25s ease;
+  }
+  .task-panel-body-wrapper.scrolled-to-bottom::after {
+    opacity: 0;
+  }
+  .scroll-hint-pill {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 4px 14px;
+    font-size: 11px;
+    color: var(--text-muted);
+    z-index: 3;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    box-shadow: var(--shadow-sm);
+    white-space: nowrap;
+  }
+  .task-panel-body-wrapper.scrolled-to-bottom .scroll-hint-pill {
+    opacity: 0;
+  }
+  /* Enhanced scrollbar on hover */
+  .task-panel-body::-webkit-scrollbar { width: 6px; }
+  .task-panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+  .task-panel-body:hover::-webkit-scrollbar { width: 10px; }
+  .task-panel-body:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); }
+
+  /* UX-Fix #5: Active task card in catalog */
+  .task-card {
+    position: relative;
+  }
+  .task-card--active {
+    border: 1px solid var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), var(--shadow-md);
+  }
+  .task-card--active::after {
+    content: 'Текущая';
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--accent);
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* ===== AUTH PAGES (FR1-3) ===== */
+  .auth-page {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    background: var(--bg-base);
+  }
+  .auth-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 48px 40px;
+    width: 100%; max-width: 420px;
+    box-shadow: var(--shadow-lg);
+    text-align: center;
+  }
+  .auth-logo {
+    width: 64px; height: 64px; border-radius: 16px;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 800; color: #fff;
+    margin: 0 auto 20px;
+    box-shadow: 0 4px 20px rgba(91,138,245,0.3);
+  }
+  .auth-title { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+  .auth-subtitle { color: var(--text-secondary); font-size: 14px; margin-bottom: 32px; }
+  .auth-form { text-align: left; }
+  .auth-label {
+    display: block; font-size: 13px; font-weight: 600;
+    color: var(--text-secondary); margin-bottom: 6px; margin-top: 16px;
+  }
+  .auth-label:first-child { margin-top: 0; }
+  .auth-input {
+    width: 100%; padding: 10px 14px;
+    background: var(--bg-input); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text-primary);
+    font-family: var(--font-ui); font-size: 14px;
+    outline: none; transition: border-color var(--transition);
+  }
+  .auth-input:focus { border-color: var(--accent); }
+  .auth-input::placeholder { color: var(--text-muted); }
+  .auth-error {
+    color: var(--error); font-size: 13px; margin-top: 12px;
+    padding: 8px 12px; background: var(--error-bg);
+    border-radius: var(--radius-xs);
+  }
+  .auth-btn { width: 100%; margin-top: 24px; justify-content: center; height: 44px; font-size: 15px; }
+  .auth-footer {
+    color: var(--text-muted); font-size: 13px; margin-top: 24px;
+  }
+  .auth-footer a { color: var(--accent); text-decoration: none; }
+  .auth-footer a:hover { text-decoration: underline; }
+
+  /* ===== REFERENCE SOLUTION OVERLAY (FR15-16) ===== */
+  .ref-solution-overlay {
+    display: none; position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(26,27,38,0.85);
+    z-index: 500;
+    align-items: center; justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .ref-solution-overlay.visible { display: flex; }
+  .ref-solution-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    max-width: 700px; width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+  }
+  .ref-solution-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ref-solution-header h3 { font-size: 16px; color: var(--warning); }
+  .ref-solution-close {
+    background: none; border: none; color: var(--text-muted);
+    font-size: 24px; cursor: pointer; padding: 0;
+    transition: color var(--transition);
+  }
+  .ref-solution-close:hover { color: var(--text-primary); }
+  .ref-solution-code {
+    padding: 16px 20px;
+    font-family: var(--font-code); font-size: 13px;
+    line-height: 1.6; color: var(--text-primary);
+    white-space: pre; overflow-x: auto;
+    background: var(--bg-base);
+  }
+  .ref-solution-hint {
+    padding: 12px 20px; font-size: 13px;
+    color: var(--text-muted); font-style: italic;
+  }
+  .ref-solution-actions {
+    padding: 12px 20px 16px;
+    display: flex; justify-content: flex-end;
+  }
+
+  /* ===== STUCK BUTTON (FR15) ===== */
+  .stuck-btn {
+    background: none; border: 1px solid var(--warning);
+    border-radius: var(--radius-sm);
+    color: var(--warning); font-size: 12px; font-weight: 600;
+    padding: 6px 14px; cursor: pointer;
+    font-family: var(--font-ui);
+    transition: all var(--transition);
+  }
+  .stuck-btn:hover { background: var(--warning-bg); }
+</style>
+</head>
+<body>
+
+<!-- ===== CONTEXT MENU (Fix #9: consistent icons) ===== -->
+<div class="ctx-menu" id="ctxMenu">
+  <div class="ctx-item" onclick="execCtx('cut')"><span class="ctx-item-label"><span class="ctx-icon">✂</span> Вырезать</span> <span class="ctx-shortcut">Ctrl+X</span></div>
+  <div class="ctx-item" onclick="execCtx('copy')"><span class="ctx-item-label"><span class="ctx-icon">⧉</span> Копировать</span> <span class="ctx-shortcut">Ctrl+C</span></div>
+  <div class="ctx-item" onclick="execCtx('paste')"><span class="ctx-item-label"><span class="ctx-icon">⎗</span> Вставить</span> <span class="ctx-shortcut">Ctrl+V</span></div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="execCtx('format')"><span class="ctx-item-label"><span class="ctx-icon">⇥</span> Форматировать</span> <span class="ctx-shortcut">Ctrl+Alt+L</span></div>
+  <div class="ctx-item" onclick="execCtx('comment')"><span class="ctx-item-label"><span class="ctx-icon">//</span> Комментировать</span> <span class="ctx-shortcut">Ctrl+/</span></div>
+  <div class="ctx-item" onclick="execCtx('duplicate')"><span class="ctx-item-label"><span class="ctx-icon">⧉</span> Дублировать строку</span> <span class="ctx-shortcut">Ctrl+D</span></div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="execCtx('fontUp')"><span class="ctx-item-label"><span class="ctx-icon">A+</span> Увеличить шрифт</span> <span class="ctx-shortcut">Ctrl++</span></div>
+  <div class="ctx-item" onclick="execCtx('fontDown')"><span class="ctx-item-label"><span class="ctx-icon">A−</span> Уменьшить шрифт</span> <span class="ctx-shortcut">Ctrl+−</span></div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" onclick="execCtx('reset')"><span class="ctx-item-label"><span class="ctx-icon">↺</span> Сбросить к исходному</span></div>
+</div>
+
+<!-- ===== TOAST ===== -->
+<div class="toast" id="toast"></div>
+
+<!-- Reference Solution Overlay (FR16) -->
+<div class="ref-solution-overlay" id="refSolutionOverlay" onclick="if(event.target===this)closeReferenceSolution()">
+  <div class="ref-solution-card">
+    <div class="ref-solution-header">
+      <h3>Эталонное решение</h3>
+      <button class="ref-solution-close" onclick="closeReferenceSolution()">×</button>
+    </div>
+    <div class="ref-solution-code" id="refSolutionCode">import java.util.*;
+
+public class Solution {
+
+    public static List&lt;Integer&gt; filterEven(List&lt;Integer&gt; numbers) {
+        List&lt;Integer&gt; result = new ArrayList&lt;&gt;();
+        Iterator&lt;Integer&gt; it = numbers.iterator();
+
+        while (it.hasNext()) {
+            int num = it.next();
+            if (num % 2 == 0) {
+                result.add(num);
+            }
+        }
+
+        return result;
+    }
+}</div>
+    <p class="ref-solution-hint">Попробуйте решить задачу самостоятельно, используя этот пример как подсказку</p>
+    <div class="ref-solution-actions">
+      <button class="btn-ghost" onclick="closeReferenceSolution()">Закрыть и продолжить</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: LOGIN (FR1-3) ===== -->
+<!-- ======================================= -->
+<div class="page active" id="pageLogin">
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-logo">LP</div>
+      <h1 class="auth-title">LearnPractics</h1>
+      <p class="auth-subtitle">Войдите, чтобы продолжить практику</p>
+      <div class="auth-form">
+        <label class="auth-label">Имя пользователя</label>
+        <input class="auth-input" type="text" placeholder="Введите имя" id="loginName">
+        <label class="auth-label">Пароль</label>
+        <input class="auth-input" type="password" placeholder="Введите пароль" id="loginPassword">
+        <div class="auth-error" id="loginError" style="display:none;">Неверное имя или пароль</div>
+        <button class="btn-primary auth-btn" onclick="doLogin()">Войти</button>
+      </div>
+      <p class="auth-footer">Нет аккаунта? Попросите invite-ссылку у преподавателя</p>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: REGISTER (FR1-3) ===== -->
+<!-- ======================================= -->
+<div class="page" id="pageRegister">
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-logo">LP</div>
+      <h1 class="auth-title">Регистрация</h1>
+      <p class="auth-subtitle">Вы приглашены в группу <strong>Java Advanced</strong></p>
+      <div class="auth-form">
+        <label class="auth-label">Ваше имя</label>
+        <input class="auth-input" type="text" placeholder="Как вас зовут?" id="regName">
+        <label class="auth-label">Пароль</label>
+        <input class="auth-input" type="password" placeholder="Придумайте пароль" id="regPassword">
+        <label class="auth-label">Подтвердите пароль</label>
+        <input class="auth-input" type="password" placeholder="Повторите пароль" id="regPasswordConfirm">
+        <div class="auth-error" id="regError" style="display:none;">Пароли не совпадают</div>
+        <button class="btn-primary auth-btn" onclick="doRegister()">Создать аккаунт</button>
+      </div>
+      <p class="auth-footer">Уже зарегистрированы? <a href="#" onclick="showPage('pageLogin'); return false;">Войти</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: CATALOG ===== -->
+<!-- ======================================= -->
+<!-- Nav-Fix #3: unified breadcrumb, Nav-Fix #4: avatar dropdown, Nav-Fix #6: icon spans -->
+<!-- UX-Fix #2: integrated avatar into profile tab, UX-Fix #4: active-task hint -->
+<div class="page" id="pageCatalog">
+  <div class="topnav">
+    <div class="topnav-group">
+      <button class="topnav-btn topnav-tab active" onclick="showPage('pageCatalog')">
+        <span class="icon">📚</span> Каталог
+      </button>
+      <button class="topnav-btn topnav-tab topnav-tab--profile" onclick="showPage('pageProfile')">
+        <span class="icon">📊</span> Прогресс
+        <span class="topnav-mini-avatar" onclick="toggleAvatarDropdown(event)">С</span>
+        <span class="topnav-chevron" onclick="toggleAvatarDropdown(event)">▾</span>
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdownCatalog">
+        <button class="avatar-dropdown-item" onclick="showPage('pageProfile'); closeAvatarDropdowns();">👤 Профиль и прогресс</button>
+        <button class="avatar-dropdown-item" onclick="alert('Настройки (TODO)'); closeAvatarDropdowns();">⚙️ Настройки</button>
+        <hr>
+        <button class="avatar-dropdown-item" onclick="alert('Выход (TODO)'); closeAvatarDropdowns();">🚪 Выйти</button>
+      </div>
+    </div>
+    <div class="topnav-context" id="contextCatalog" style="display:none;">
+      <div class="topnav-active-task" id="activeTaskHintCatalog" onclick="showPage('pageEditor')">
+        <span id="hintTaskNameCatalog">Iterator: Фильтрация списка</span> →
+      </div>
+    </div>
+  </div>
+  <div class="catalog-page">
+    <div class="catalog-header">
+      <h1>Практические задачи по Java</h1>
+      <p>Группа: Java Advanced — Преподаватель: Иванов А.С.</p>
+      <div class="catalog-stats">
+        <span>Всего: <strong>24</strong></span>
+        <span>Решено: <strong style="color:var(--success)">7</strong></span>
+        <span>Осталось: <strong>17</strong></span>
+      </div>
+      <!-- Fix #13: progress bar with percentage label -->
+      <div class="catalog-progress-wrapper">
+        <div class="progress-bar" style="flex:1;">
+          <div class="progress-fill" style="width: 29%;"></div>
+        </div>
+        <span class="catalog-progress-label">29%</span>
+      </div>
+      <!-- Fix #12: disabled search placeholder -->
+      <div class="catalog-search-wrapper">
+        <input class="catalog-search" placeholder="Поиск задач..." disabled>
+      </div>
+      <!-- NextTask #5: FR8 "Дай мне задачу" button -->
+      <button class="btn btn-primary" onclick="giveRandomTask()" style="margin-top: 16px;">
+        🎲 Дай мне задачу
+      </button>
+    </div>
+
+    <!-- Collections topic -->
+    <div class="topic-section">
+      <div class="topic-title">
+        <div class="topic-dot" style="background:var(--topic-collections);color:var(--topic-collections)"></div>
+        <h2>Collections</h2>
+        <span class="topic-progress">4 / 8</span>
+      </div>
+      <div class="task-grid">
+        <div class="task-card completed" onclick="openTask('ArrayList: Удаление дубликатов','collections')">
+          <div class="task-card-title"><span class="check">✓</span> ArrayList: Удаление дубликатов</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card completed" onclick="openTask('HashMap: Подсчёт символов','collections')">
+          <div class="task-card-title"><span class="check">✓</span> HashMap: Подсчёт символов</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card completed" onclick="openTask('LinkedList: Реверс списка','collections')">
+          <div class="task-card-title"><span class="check">✓</span> LinkedList: Реверс списка</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">⊕</span> дополнение</span></div>
+        </div>
+        <div class="task-card completed" onclick="openTask('TreeSet: Сортировка','collections')">
+          <div class="task-card-title"><span class="check">✓</span> TreeSet: Сортировка</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">🔧</span> исправление</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Iterator: Фильтрация списка','collections')" style="border-left: 3px solid var(--topic-collections);">
+          <div class="task-card-title">Iterator: Фильтрация списка</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Queue: Симуляция очереди','collections')">
+          <div class="task-card-title">Queue: Симуляция очереди</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">⊕</span> дополнение</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Collections: Immutable список','collections')">
+          <div class="task-card-title">Collections: Immutable список</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">🔧</span> исправление</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Map: Merge операции','collections')">
+          <div class="task-card-title">Map: Merge операции</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Streams topic -->
+    <div class="topic-section">
+      <div class="topic-title">
+        <div class="topic-dot" style="background:var(--topic-streams);color:var(--topic-streams)"></div>
+        <h2>Stream API</h2>
+        <span class="topic-progress">2 / 6</span>
+      </div>
+      <div class="task-grid">
+        <div class="task-card completed" onclick="openTask('Stream: filter и map','streams')">
+          <div class="task-card-title"><span class="check">✓</span> Stream: filter и map</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card completed" onclick="openTask('Collectors: groupingBy','streams')">
+          <div class="task-card-title"><span class="check">✓</span> Collectors: groupingBy</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">⊕</span> дополнение</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Stream: reduce','streams')">
+          <div class="task-card-title">Stream: reduce</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('flatMap: Вложенные списки','streams')">
+          <div class="task-card-title">flatMap: Вложенные списки</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">⊕</span> дополнение</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OOP topic -->
+    <div class="topic-section">
+      <div class="topic-title">
+        <div class="topic-dot" style="background:var(--topic-oop);color:var(--topic-oop)"></div>
+        <h2>ООП</h2>
+        <span class="topic-progress">1 / 5</span>
+      </div>
+      <div class="task-grid">
+        <div class="task-card completed" onclick="openTask('Наследование: Фигуры','oop')">
+          <div class="task-card-title"><span class="check">✓</span> Наследование: Фигуры</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Полиморфизм: Зоопарк','oop')">
+          <div class="task-card-title">Полиморфизм: Зоопарк</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">⊕</span> дополнение</span></div>
+        </div>
+        <div class="task-card" onclick="openTask('Интерфейсы: Comparable','oop')">
+          <div class="task-card-title">Интерфейсы: Comparable</div>
+          <div class="task-card-meta"><span class="task-type-badge"><span class="task-type-icon">✦</span> код с нуля</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: EDITOR (Enhanced Focused) ===== -->
+<!-- ======================================= -->
+<!-- Nav-Fix #1: task toggle moved out of topnav-group, Nav-Fix #4: avatar dropdown, Nav-Fix #6: icon spans -->
+<!-- UX-Fix #2: integrated avatar into profile tab -->
+<div class="page" id="pageEditor">
+  <div class="topnav">
+    <div class="topnav-group">
+      <button class="topnav-btn topnav-tab" onclick="showPage('pageCatalog')">
+        <span class="icon">📚</span> Каталог
+      </button>
+      <button class="topnav-btn topnav-tab topnav-tab--profile" onclick="showPage('pageProfile')">
+        <span class="icon">📊</span> Прогресс
+        <span class="topnav-mini-avatar" onclick="toggleAvatarDropdown(event)">С</span>
+        <span class="topnav-chevron" onclick="toggleAvatarDropdown(event)">▾</span>
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdownEditor">
+        <button class="avatar-dropdown-item" onclick="showPage('pageProfile'); closeAvatarDropdowns();">👤 Профиль и прогресс</button>
+        <button class="avatar-dropdown-item" onclick="alert('Настройки (TODO)'); closeAvatarDropdowns();">⚙️ Настройки</button>
+        <hr>
+        <button class="avatar-dropdown-item" onclick="alert('Выход (TODO)'); closeAvatarDropdowns();">🚪 Выйти</button>
+      </div>
+    </div>
+    <div class="topnav-context">
+      <button class="topnav-panel-toggle active" id="btnToggleTask" onclick="toggleTaskPanel()" title="Alt+1: Показать/скрыть задание"><span class="icon">📋</span> Задание <span class="chevron">▾</span></button>
+      <div class="topnav-breadcrumb">
+        <span class="topic" id="editorTopicLabel" style="color:var(--topic-collections)">Collections</span>
+        <span class="sep">›</span>
+        <span class="task-name" id="editorTaskName">Iterator: Фильтрация списка</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="editor-page">
+    <!-- Fix #4: Collapsed task panel indicator bar -->
+    <div class="task-panel-collapsed-bar" id="taskPanelCollapsedBar" onclick="toggleTaskPanel()">
+      📋 <span id="collapsedBarLabel">Iterator: Фильтрация списка</span> ▼
+    </div>
+
+    <!-- Task description (collapsible) -->
+    <div class="task-panel" id="taskPanel" style="max-height: 280px;">
+      <div class="task-panel-header" onclick="toggleTaskPanel()">
+        <h3>
+          <span class="task-tag" style="background:rgba(251,146,60,0.15);color:var(--topic-collections)">Collections</span>
+          <span class="task-tag" style="background:var(--bg-hover);color:var(--text-secondary)">✦ код с нуля</span>
+          Iterator: Фильтрация списка
+        </h3>
+        <button class="task-panel-toggle" id="taskToggleIcon">▲</button>
+      </div>
+      <!-- UX-Fix #8: Scroll indicator wrapper -->
+      <div class="task-panel-body-wrapper" id="taskPanelBodyWrapper">
+        <div class="task-panel-body" id="taskPanelBody">
+          <div class="task-description-body">
+            Напишите метод <code>filterEven(List&lt;Integer&gt; numbers)</code>, который принимает список целых чисел и возвращает новый <code>List&lt;Integer&gt;</code>, содержащий только чётные числа. Используйте <code>Iterator</code> для обхода списка.
+            <br><br>
+            <strong>Требования:</strong>
+            <br>• Использовать <code>Iterator</code> (не enhanced for-loop)
+            <br>• Не модифицировать исходный список
+            <br>• Вернуть пустой список, если чётных нет
+            <div class="example">Вход:  [1, 2, 3, 4, 5, 6]
+Выход: [2, 4, 6]
+
+Вход:  [1, 3, 5]
+Выход: []</div>
+          </div>
+        </div>
+        <!-- UX-Fix #8: Scroll hint pill -->
+        <div class="scroll-hint-pill" id="scrollHintPill">Прокрутите вниз ↓</div>
+      </div>
+    </div>
+
+    <!-- Code Area -->
+    <div class="code-area">
+      <div class="code-editor-wrapper">
+        <div class="line-numbers" id="lineNumbers"></div>
+        <div class="code-editor-container">
+          <div class="code-highlight" id="codeHighlight"></div>
+          <textarea class="code-textarea" id="codeEditor" spellcheck="false"
+            oncontextmenu="showCtxMenu(event); return false;"
+            oninput="updateLineNumbers(); highlightCode(); markUnsaved();"
+            onscroll="syncScroll();">import java.util.*;
+
+public class Solution {
+
+    public static List<Integer> filterEven(List<Integer> numbers) {
+        List<Integer> result = new ArrayList<>();
+        Iterator<Integer> it = numbers.iterator();
+
+        while (it.hasNext()) {
+            int num = it.next();
+            if (num % 2 == 0) {
+                result.add(num);
+            }
+        }
+
+        return result;
+    }
+}</textarea>
+        </div>
+      </div>
+
+      <!-- Queue overlay (Fix #11: cancel button added) -->
+      <div class="queue-overlay" id="queueOverlay">
+        <div class="spinner"></div>
+        <p class="queue-pos" id="queueText">Проверяем...</p>
+        <p>Ваш код компилируется и выполняется в sandbox</p>
+        <div class="progress-bar" style="width:220px;">
+          <div class="progress-fill" id="queueProgress" style="width:0%"></div>
+        </div>
+        <button class="queue-cancel-btn" onclick="cancelQueue()">Отменить</button>
+      </div>
+    </div>
+
+    <!-- Action Bar -->
+    <div class="action-bar" id="actionBar">
+      <button class="btn btn-run" id="btnRun" onclick="runCode()">
+        <span class="btn-icon">▶</span> Запустить
+      </button>
+      <span class="shortcut-hint">Ctrl+R</span>
+      <div class="action-sep"></div>
+      <button class="btn btn-submit" id="btnSubmit" onclick="submitCode()">
+        ✓ Отправить
+      </button>
+      <span class="shortcut-hint">Ctrl+Enter</span>
+      <span class="attempt-counter" id="attemptCounter" style="display:none;font-size:12px;color:var(--text-muted);margin-left:4px;">Попытка: <span id="attemptNum">1</span></span>
+      <!-- Declutter #9: кнопка "Сбросить" убрана из action bar (доступна в контекстном меню) -->
+      <!-- Solved extras (visible only after solving) -->
+      <div class="solved-extras">
+        <span class="solved-indicator">✓ Решено</span>
+        <button class="btn btn-solutions" onclick="showSolutions()">Решения</button>
+      </div>
+      <!-- Always visible: next task button (ghost default, success after solving) -->
+      <button class="btn btn-next-task" onclick="solvedNextTask()">Следующая задача →</button>
+      <!-- Declutter #13: "Тесты: --/12" и "Сохранено" убраны из action bar.
+           Статус тестов отображается в badge на табе "Тесты" в bottom panel.
+           "Сохранено" — автосохранение подразумевается. -->
+      <span id="testCounter" style="display:none;">—/12</span>
+      <span id="saveStatus" style="display:none;">Сохранено</span>
+    </div>
+
+    <!-- Resize Handle -->
+    <div class="resize-handle" id="resizeHandle"></div>
+
+    <!-- Bottom Panel -->
+    <!-- Declutter #7: bottom panel collapsed by default -->
+    <div class="bottom-panel collapsed" id="bottomPanel" style="height: 220px;">
+      <div class="bottom-panel-tabs">
+        <button class="bp-tab active" data-tab="console" onclick="switchBPTab('console',this)"><span class="tab-icon">▸</span> Вывод</button>
+        <button class="bp-tab" data-tab="tests" onclick="switchBPTab('tests',this)">
+          <span class="tab-icon">✓</span> Тесты <span class="badge" id="testBadge"></span>
+        </button>
+        <!-- Declutter #12: таб "Задание" удалён из bottom panel (дублирует toggle в навбаре) -->
+        <div class="bp-tabs-right">
+          <button class="bp-close" onclick="toggleBottomPanel()" title="Свернуть/развернуть">▼</button>
+        </div>
+      </div>
+      <div class="bp-content">
+        <div class="bp-content-tab active" id="tabConsole">
+          <div class="console-line info">// Нажмите «▶ Запустить» (Ctrl+R) для выполнения кода</div>
+          <div class="console-line info">// или «✓ Отправить» (Ctrl+Enter) для проверки тестами</div>
+        </div>
+        <div class="bp-content-tab" id="tabTests">
+          <div class="console-line info">Тесты ещё не запускались</div>
+        </div>
+        <!-- Declutter #12: содержимое таба "Задание" удалено -->
+      </div>
+      <!-- Fix #10: improved success banner -->
+      <div class="success-banner" id="successBanner">
+        <div class="success-check-icon">✓</div>
+        <h3>Задача решена!</h3>
+        <p>Все 12 тестов пройдены. Так держать!</p>
+        <div class="success-actions">
+          <button class="btn-outline" onclick="showSolutions()">Посмотреть другие решения</button>
+          <button class="btn-success-action" onclick="nextTask()">Следующая задача →</button>
+        </div>
+        <!-- NextTask #2: "Продолжить практику" section -->
+        <div class="next-task-section" id="nextTaskSection">
+          <div class="next-task-divider">Продолжить практику</div>
+          <div class="next-task-progress" id="nextTaskProgress">
+            <!-- Заполняется JS -->
+          </div>
+          <button class="next-task-card" id="nextTaskCard" onclick="goToNextTask()">
+            <span class="next-task-arrow">→</span>
+            <div class="next-task-info">
+              <div class="next-task-title" id="nextTaskTitle">Collectors: Группировка</div>
+              <div class="next-task-meta" id="nextTaskMeta">Stream API · средний</div>
+            </div>
+          </button>
+          <!-- NextTask #6: topic complete message (hidden by default) -->
+          <div class="topic-complete-msg" id="topicCompleteMsg" style="display:none;">
+            🎉 Тема <strong id="completedTopicName"></strong> пройдена!
+          </div>
+          <div class="next-task-alternatives">
+            Или: <a href="#" onclick="goToRandomTask(); return false;">Задачу из любой темы</a>
+            · <a href="#" onclick="goToHarderTask(); return false;">Повысить сложность</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: SOLUTIONS ===== -->
+<!-- ======================================= -->
+<!-- Nav-Fix #2: better breadcrumb on Solutions, Nav-Fix #3: unified breadcrumb format, Nav-Fix #4: avatar dropdown, Nav-Fix #6: icon spans -->
+<!-- UX-Fix #2: integrated avatar into profile tab -->
+<div class="page" id="pageSolutions">
+  <div class="topnav">
+    <div class="topnav-group">
+      <button class="topnav-btn topnav-tab" onclick="showPage('pageCatalog')">
+        <span class="icon">📚</span> Каталог
+      </button>
+      <button class="topnav-btn topnav-tab topnav-tab--profile" onclick="showPage('pageProfile')">
+        <span class="icon">📊</span> Прогресс
+        <span class="topnav-mini-avatar" onclick="toggleAvatarDropdown(event)">С</span>
+        <span class="topnav-chevron" onclick="toggleAvatarDropdown(event)">▾</span>
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdownSolutions">
+        <button class="avatar-dropdown-item" onclick="showPage('pageProfile'); closeAvatarDropdowns();">👤 Профиль и прогресс</button>
+        <button class="avatar-dropdown-item" onclick="alert('Настройки (TODO)'); closeAvatarDropdowns();">⚙️ Настройки</button>
+        <hr>
+        <button class="avatar-dropdown-item" onclick="alert('Выход (TODO)'); closeAvatarDropdowns();">🚪 Выйти</button>
+      </div>
+    </div>
+    <div class="topnav-context" id="contextSolutions">
+      <div class="topnav-active-task" id="activeTaskHintSolutions" onclick="showPage('pageEditor')">
+        <span id="hintTaskNameSolutions">Iterator: Фильтрация списка</span> →
+      </div>
+      <span class="topnav-context-label" style="border-left:1px solid var(--border);padding-left:12px;margin-left:4px;">Решения</span>
+    </div>
+  </div>
+  <div class="solutions-page">
+    <div class="solution-card">
+      <div class="solution-card-header">
+        <span style="color:var(--success);font-size:15px;">✓</span>
+        <span style="font-weight:500;color:var(--text-primary)">Решение #1 — Stream API</span>
+        <span style="margin-left:auto;font-size:12px;color:var(--text-muted)">14 строк</span>
+      </div>
+      <div class="solution-code">import java.util.*;
+import java.util.stream.*;
+
+public class Solution {
+    public static List&lt;Integer&gt; filterEven(List&lt;Integer&gt; numbers) {
+        return numbers.stream()
+            .filter(n -&gt; n % 2 == 0)
+            .collect(Collectors.toList());
+    }
+}</div>
+    </div>
+    <div class="solution-card">
+      <div class="solution-card-header">
+        <span style="color:var(--success);font-size:15px;">✓</span>
+        <span style="font-weight:500;color:var(--text-primary)">Решение #2 — Классический цикл</span>
+        <span style="margin-left:auto;font-size:12px;color:var(--text-muted)">12 строк</span>
+      </div>
+      <div class="solution-code">import java.util.*;
+
+public class Solution {
+    public static List&lt;Integer&gt; filterEven(List&lt;Integer&gt; numbers) {
+        List&lt;Integer&gt; result = new ArrayList&lt;&gt;();
+        for (int num : numbers) {
+            if (num % 2 == 0) result.add(num);
+        }
+        return result;
+    }
+}</div>
+    </div>
+    <div class="solution-card">
+      <div class="solution-card-header">
+        <span style="color:var(--success);font-size:15px;">✓</span>
+        <span style="font-weight:500;color:var(--text-primary)">Решение #3 — removeIf</span>
+        <span style="margin-left:auto;font-size:12px;color:var(--text-muted)">9 строк</span>
+      </div>
+      <div class="solution-code">import java.util.*;
+
+public class Solution {
+    public static List&lt;Integer&gt; filterEven(List&lt;Integer&gt; numbers) {
+        List&lt;Integer&gt; result = new ArrayList&lt;&gt;(numbers);
+        result.removeIf(n -&gt; n % 2 != 0);
+        return result;
+    }
+}</div>
+    </div>
+    <!-- Fix #6: Next task / catalog buttons -->
+    <div class="solutions-bottom-bar">
+      <button class="btn-ghost" onclick="showPage('pageCatalog')">← Каталог</button>
+      <button class="btn-primary" onclick="nextTask()">Следующая задача →</button>
+    </div>
+    <!-- NextTask #4: Solutions footer with progress -->
+    <div class="solutions-footer" id="solutionsFooter">
+      <div class="solutions-footer-progress" id="solutionsProgress">
+        <!-- Filled by JS -->
+      </div>
+      <button class="btn btn-primary" id="solutionsNextBtn" onclick="goToNextTaskFromSolutions()">
+        Ещё задачу по <span id="solutionsTopicName">Streams</span> →
+      </button>
+      <button class="btn btn-ghost" onclick="showPage('pageCatalog')">Каталог</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: PREVIEW ===== -->
+<!-- ======================================= -->
+<div class="page" id="pagePreview">
+  <div class="topnav">
+    <div class="topnav-group">
+      <button class="topnav-btn topnav-tab" onclick="showPage('pageCatalog')">
+        <span class="icon">📚</span> Каталог
+      </button>
+      <button class="topnav-btn topnav-tab topnav-tab--profile" onclick="showPage('pageProfile')">
+        <span class="icon">📊</span> Прогресс
+        <span class="topnav-mini-avatar" onclick="toggleAvatarDropdown(event)">С</span>
+        <span class="topnav-chevron" onclick="toggleAvatarDropdown(event)">▾</span>
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdownPreview">
+        <button class="avatar-dropdown-item" onclick="showPage('pageProfile'); closeAvatarDropdowns();">👤 Профиль и прогресс</button>
+        <button class="avatar-dropdown-item" onclick="alert('Настройки (TODO)'); closeAvatarDropdowns();">⚙️ Настройки</button>
+        <hr>
+        <button class="avatar-dropdown-item" onclick="alert('Выход (TODO)'); closeAvatarDropdowns();">🚪 Выйти</button>
+      </div>
+    </div>
+    <div class="topnav-context" id="contextPreview" style="display:none;">
+      <div class="topnav-active-task" id="activeTaskHintPreview" onclick="showPage('pageEditor')">
+        <span id="hintTaskNamePreview">Iterator: Фильтрация списка</span> →
+      </div>
+    </div>
+  </div>
+  <div class="preview-page">
+    <div class="preview-header">
+      <button class="btn-ghost" onclick="showPage('pageCatalog')">← Каталог</button>
+      <div class="preview-topic-badge" id="previewTopicBadge" style="color:var(--topic-collections);font-weight:600;">Collections</div>
+    </div>
+    <div class="preview-card">
+      <h1 id="previewTaskName">Iterator: Фильтрация списка</h1>
+      <div class="preview-meta">
+        <span id="previewType">код с нуля</span>
+        <span id="previewDifficulty">средняя</span>
+      </div>
+      <div class="preview-description" id="previewDescription">
+        <p>Реализуйте метод, который фильтрует список целых чисел, оставляя только чётные.</p>
+        <h3>Требования:</h3>
+        <ul>
+          <li>Используйте <code>Iterator</code> для обхода</li>
+          <li>Удаляйте нечётные через <code>iterator.remove()</code></li>
+          <li>Верните отфильтрованный список</li>
+        </ul>
+        <h3>Пример:</h3>
+        <div class="preview-example">
+          <div>Ввод: [1, 2, 3, 4, 5, 6]</div>
+          <div>Вывод: [2, 4, 6]</div>
+        </div>
+      </div>
+
+      <div class="preview-warning" id="previewWarning" style="display:none;">
+        <span class="preview-warning-icon">⚠️</span>
+        <span>У вас есть незавершённая задача «<span id="previewCurrentTaskName"></span>». Код будет потерян.</span>
+      </div>
+
+      <div class="preview-actions">
+        <button class="btn btn-primary" id="previewStartBtn" onclick="startTask()">Начать задачу</button>
+        <button class="btn btn-ghost" onclick="showPage('pageCatalog')">Вернуться в каталог</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================= -->
+<!-- ===== PAGE: PROFILE ===== -->
+<!-- ======================================= -->
+<!-- Nav-Fix #3: breadcrumb "Мой прогресс", Nav-Fix #4: avatar dropdown, Nav-Fix #6: icon spans -->
+<!-- UX-Fix #2: integrated avatar into profile tab, UX-Fix #4: active-task hint -->
+<div class="page" id="pageProfile">
+  <div class="topnav">
+    <div class="topnav-group">
+      <button class="topnav-btn topnav-tab" onclick="showPage('pageCatalog')">
+        <span class="icon">📚</span> Каталог
+      </button>
+      <button class="topnav-btn topnav-tab topnav-tab--profile active" onclick="showPage('pageProfile')">
+        <span class="icon">📊</span> Прогресс
+        <span class="topnav-mini-avatar" onclick="toggleAvatarDropdown(event)">С</span>
+        <span class="topnav-chevron" onclick="toggleAvatarDropdown(event)">▾</span>
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdownProfile">
+        <button class="avatar-dropdown-item" onclick="showPage('pageProfile'); closeAvatarDropdowns();">👤 Профиль и прогресс</button>
+        <button class="avatar-dropdown-item" onclick="alert('Настройки (TODO)'); closeAvatarDropdowns();">⚙️ Настройки</button>
+        <hr>
+        <button class="avatar-dropdown-item" onclick="alert('Выход (TODO)'); closeAvatarDropdowns();">🚪 Выйти</button>
+      </div>
+    </div>
+    <div class="topnav-context" id="contextProfile" style="display:none;">
+      <div class="topnav-active-task" id="activeTaskHintProfile" onclick="showPage('pageEditor')">
+        <span id="hintTaskNameProfile">Iterator: Фильтрация списка</span> →
+      </div>
+    </div>
+  </div>
+  <div class="profile-page">
+    <div class="profile-card">
+      <div class="profile-avatar">С</div>
+      <div class="profile-info">
+        <h2>Степан</h2>
+        <p>Группа: Java Advanced &bull; Преподаватель: Иванов А.С.</p>
+        <p style="margin-top:6px;color:var(--text-muted);font-size:13px;">Присоединился 15 февраля 2026</p>
+      </div>
+    </div>
+
+    <!-- Fix #1: Prominent CTA after profile card -->
+    <div class="profile-cta">
+      <button class="btn-primary" onclick="showPage('pageCatalog')" style="font-size:15px;padding:12px 32px;">Продолжить практику →</button>
+    </div>
+
+    <!-- Fix #14: title tooltips on stat boxes -->
+    <div class="profile-stats-grid">
+      <div class="stat-box" title="Количество успешно решённых задач"><div class="num">7</div><div class="label">Решено задач</div></div>
+      <div class="stat-box" title="Общее количество задач в курсе"><div class="num">24</div><div class="label">Всего задач</div></div>
+      <div class="stat-box" title="Процент выполнения курса"><div class="num" style="color:var(--success)">29%</div><div class="label">Общий прогресс</div></div>
+      <div class="stat-box" title="Общее время, проведённое на платформе"><div class="num" style="color:var(--topic-streams)">3ч</div><div class="label">На платформе</div></div>
+    </div>
+    <div class="topic-progress-section">
+      <h3>Прогресс по темам</h3>
+      <!-- Fix #1: Clickable progress bars with "Solve" links -->
+      <div class="topic-progress-bar" onclick="showPage('pageCatalog')">
+        <div class="name" style="color:var(--topic-collections)">Collections</div>
+        <div class="bar"><div class="bar-fill" style="width:50%;background:var(--topic-collections)"></div></div>
+        <div class="pct">4/8</div>
+        <span class="topic-solve-link">Решить задачу →</span>
+      </div>
+      <div class="topic-progress-bar" onclick="showPage('pageCatalog')">
+        <div class="name" style="color:var(--topic-streams)">Stream API</div>
+        <div class="bar"><div class="bar-fill" style="width:33%;background:var(--topic-streams)"></div></div>
+        <div class="pct">2/6</div>
+        <span class="topic-solve-link">Решить задачу →</span>
+      </div>
+      <div class="topic-progress-bar" onclick="showPage('pageCatalog')">
+        <div class="name" style="color:var(--topic-oop)">ООП</div>
+        <div class="bar"><div class="bar-fill" style="width:20%;background:var(--topic-oop)"></div></div>
+        <div class="pct">1/5</div>
+        <span class="topic-solve-link">Решить задачу →</span>
+      </div>
+      <!-- Nav-Fix #8: Exceptions and Generics disabled — not yet in catalog -->
+      <div class="topic-progress-bar" style="opacity:0.45;cursor:default;pointer-events:none;">
+        <div class="name" style="color:var(--text-muted)">Exceptions</div>
+        <div class="bar"><div class="bar-fill" style="width:0%;background:var(--topic-exceptions)"></div></div>
+        <div class="pct">0/3</div>
+        <span class="topic-solve-link" style="opacity:1;color:var(--text-muted);font-style:italic;">Скоро</span>
+      </div>
+      <div class="topic-progress-bar" style="opacity:0.45;cursor:default;pointer-events:none;">
+        <div class="name" style="color:var(--text-muted)">Generics</div>
+        <div class="bar"><div class="bar-fill" style="width:0%;background:var(--topic-generics)"></div></div>
+        <div class="pct">0/2</div>
+        <span class="topic-solve-link" style="opacity:1;color:var(--text-muted);font-style:italic;">Скоро</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+// ===== FIX #3: ROBUST SYNTAX HIGHLIGHTING (lightweight Java) =====
+// Uses a marker/token approach: first tokenize, then build highlighted HTML.
+// This avoids the problem of regex replacements matching inside <span> tags.
+function highlightJava(code) {
+  // Tokenize the code into segments. Each token is { type, text }.
+  // Types: 'comment', 'string', 'annotation', 'number', 'keyword', 'type', 'method', 'plain'
+  // We process in order of priority to avoid conflicts.
+
+  var tokens = [];
+  var i = 0;
+  var len = code.length;
+
+  var keywords = ['import','package','public','private','protected','static','final','class','interface','extends','implements','new','return','if','else','for','while','do','switch','case','break','continue','try','catch','finally','throw','throws','void','boolean','int','long','double','float','char','byte','short','true','false','null','this','super'];
+  var kwSet = {};
+  for (var k = 0; k < keywords.length; k++) kwSet[keywords[k]] = true;
+
+  function isWordChar(c) {
+    return /\w/.test(c);
+  }
+
+  while (i < len) {
+    // Single-line comment
+    if (code[i] === '/' && code[i+1] === '/') {
+      var end = code.indexOf('\n', i);
+      if (end === -1) end = len;
+      tokens.push({ type: 'comment', text: code.substring(i, end) });
+      i = end;
+      continue;
+    }
+    // String literal
+    if (code[i] === '"') {
+      var j = i + 1;
+      while (j < len && code[j] !== '"') {
+        if (code[j] === '\\') j++;
+        j++;
+      }
+      if (j < len) j++; // include closing quote
+      tokens.push({ type: 'string', text: code.substring(i, j) });
+      i = j;
+      continue;
+    }
+    // Annotation
+    if (code[i] === '@' && i + 1 < len && /[A-Za-z]/.test(code[i+1])) {
+      var j = i + 1;
+      while (j < len && isWordChar(code[j])) j++;
+      tokens.push({ type: 'annotation', text: code.substring(i, j) });
+      i = j;
+      continue;
+    }
+    // Word (identifier/keyword/type/number-like)
+    if (/[A-Za-z_$]/.test(code[i])) {
+      var j = i;
+      while (j < len && isWordChar(code[j])) j++;
+      var word = code.substring(i, j);
+      // Check if followed by '(' to detect method call after '.'
+      // Look back for '.'
+      var prevNonSpace = i - 1;
+      while (prevNonSpace >= 0 && code[prevNonSpace] === ' ') prevNonSpace--;
+      var isMethodCall = (prevNonSpace >= 0 && code[prevNonSpace] === '.') && (j < len && /\s*\(/.test(code.substring(j, j + 5)));
+
+      if (kwSet[word]) {
+        tokens.push({ type: 'keyword', text: word });
+      } else if (isMethodCall) {
+        tokens.push({ type: 'method', text: word });
+      } else if (/^[A-Z]/.test(word)) {
+        tokens.push({ type: 'type', text: word });
+      } else {
+        tokens.push({ type: 'plain', text: word });
+      }
+      i = j;
+      continue;
+    }
+    // Number
+    if (/\d/.test(code[i])) {
+      var j = i;
+      while (j < len && /[\d.fFdDlL]/.test(code[j])) j++;
+      tokens.push({ type: 'number', text: code.substring(i, j) });
+      i = j;
+      continue;
+    }
+    // Everything else (operators, punctuation, whitespace) as plain
+    tokens.push({ type: 'plain', text: code[i] });
+    i++;
+  }
+
+  // Build HTML from tokens, escaping HTML entities in text
+  function esc(t) {
+    return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  var html = '';
+  for (var t = 0; t < tokens.length; t++) {
+    var tok = tokens[t];
+    var escaped = esc(tok.text);
+    switch(tok.type) {
+      case 'comment':    html += '<span class="hl-comment">' + escaped + '</span>'; break;
+      case 'string':     html += '<span class="hl-string">' + escaped + '</span>'; break;
+      case 'annotation': html += '<span class="hl-annotation">' + escaped + '</span>'; break;
+      case 'number':     html += '<span class="hl-number">' + escaped + '</span>'; break;
+      case 'keyword':    html += '<span class="hl-keyword">' + escaped + '</span>'; break;
+      case 'type':       html += '<span class="hl-type">' + escaped + '</span>'; break;
+      case 'method':     html += '<span class="hl-method">' + escaped + '</span>'; break;
+      default:           html += escaped; break;
+    }
+  }
+
+  return html;
+}
+
+function highlightCode() {
+  var editor = document.getElementById('codeEditor');
+  var highlight = document.getElementById('codeHighlight');
+  highlight.innerHTML = highlightJava(editor.value) + '\n';
+}
+
+function syncScroll() {
+  var editor = document.getElementById('codeEditor');
+  var highlight = document.getElementById('codeHighlight');
+  var lineNums = document.getElementById('lineNumbers');
+  highlight.scrollTop = editor.scrollTop;
+  highlight.scrollLeft = editor.scrollLeft;
+  lineNums.scrollTop = editor.scrollTop;
+}
+
+// Init highlighting
+highlightCode();
+
+// ===== Fix #5: Highlight solution code on page load =====
+function highlightSolutionCode() {
+  var els = document.querySelectorAll('.solution-code');
+  for (var i = 0; i < els.length; i++) {
+    // Decode HTML entities back to plain text, then re-highlight
+    var temp = document.createElement('textarea');
+    temp.innerHTML = els[i].innerHTML;
+    var plainCode = temp.value;
+    els[i].innerHTML = highlightJava(plainCode);
+  }
+}
+// Run after DOM is ready
+highlightSolutionCode();
+
+// ===== UX-Fix #3 + #5: Global active task state =====
+var activeTask = { name: 'Iterator: Фильтрация списка', topic: 'Collections', type: 'код с нуля' };
+var activeTaskCardKey = 'Iterator: Фильтрация списка'; /* UX-Fix #5 */
+var previewTask = null; // task being previewed
+
+// ===== Task preview data (mock) =====
+var taskPreviews = {
+  'Iterator: Фильтрация списка': {
+    description: '<p>Реализуйте метод, который фильтрует список целых чисел, оставляя только чётные.</p><h3>Требования:</h3><ul><li>Используйте <code>Iterator</code> для обхода</li><li>Удаляйте нечётные через <code>iterator.remove()</code></li><li>Верните отфильтрованный список</li></ul><h3>Пример:</h3><div class="preview-example"><div>Ввод: [1, 2, 3, 4, 5, 6]</div><div>Вывод: [2, 4, 6]</div></div>',
+    type: 'код с нуля',
+    difficulty: 'средняя'
+  }
+};
+
+var defaultPreview = {
+  description: '<p>Описание задачи будет загружено с сервера.</p><h3>Требования:</h3><ul><li>Реализуйте решение согласно описанию</li><li>Пройдите все тесты</li></ul>',
+  type: 'код с нуля',
+  difficulty: 'средняя'
+};
+
+var topicColors = {
+  collections: '--topic-collections',
+  streams: '--topic-streams',
+  oop: '--topic-oop'
+};
+var topicLabels = {
+  collections: 'Collections',
+  streams: 'Stream API',
+  oop: 'ООП'
+};
+
+// ===== Update active task pills on all pages =====
+function updateActiveTaskPills() {
+  var pages = ['Login', 'Register', 'Catalog', 'Profile', 'Solutions', 'Preview'];
+  for (var i = 0; i < pages.length; i++) {
+    var hintEl = document.getElementById('hintTaskName' + pages[i]);
+    var contextEl = document.getElementById('context' + pages[i]);
+    if (activeTask) {
+      if (hintEl) hintEl.textContent = activeTask.name;
+      if (contextEl) contextEl.style.display = 'flex';
+    } else {
+      if (contextEl) contextEl.style.display = 'none';
+    }
+  }
+}
+
+// ===== PAGE NAVIGATION =====
+function showPage(pageId) {
+  document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+  document.getElementById(pageId).classList.add('active');
+  hideCtxMenu();
+  closeAvatarDropdowns();
+
+  // Update nav tab active states on the target page
+  var targetPage = document.getElementById(pageId);
+  var tabs = targetPage.querySelectorAll('.topnav-tab');
+  tabs.forEach(function(tab) {
+    var onclick = tab.getAttribute('onclick') || '';
+    if (onclick.indexOf(pageId) !== -1) {
+      tab.classList.add('active');
+    } else {
+      tab.classList.remove('active');
+    }
+  });
+
+  // Editor, Solutions, Preview: neither tab is "current"
+  if (pageId === 'pageEditor' || pageId === 'pageSolutions' || pageId === 'pagePreview') {
+    tabs.forEach(function(tab) { tab.classList.remove('active'); });
+  }
+
+  // Show/hide pills: pill visible when activeTask exists AND not on editor page
+  var showPill = !!activeTask && pageId !== 'pageEditor';
+  var pages = ['Login', 'Register', 'Catalog', 'Profile', 'Solutions', 'Preview'];
+  for (var i = 0; i < pages.length; i++) {
+    var contextEl = document.getElementById('context' + pages[i]);
+    var hintEl = document.getElementById('hintTaskName' + pages[i]);
+    if (contextEl) {
+      contextEl.style.display = (showPill) ? 'flex' : 'none';
+    }
+    if (hintEl && activeTask) {
+      hintEl.textContent = activeTask.name;
+    }
+  }
+
+  // Solutions page: sync task name in solutions content
+  if (pageId === 'pageSolutions') {
+    setTimeout(highlightSolutionCode, 0);
+    /* NextTask #4: update solutions footer */
+    updateSolutionsFooter();
+  }
+
+  // Highlight active task card in catalog
+  if (pageId === 'pageCatalog') {
+    markActiveTaskCard();
+  }
+}
+
+// ===== openTask: now opens preview page instead of editor =====
+function openTask(name, topic) {
+  previewTask = { name: name, topic: topic };
+
+  // Fill preview page
+  document.getElementById('previewTaskName').textContent = name;
+  var topicLabelText = topicLabels[topic] || topic;
+  var topicColor = topicColors[topic] || '--topic-collections';
+  var badge = document.getElementById('previewTopicBadge');
+  badge.textContent = topicLabelText;
+  badge.style.color = 'var(' + topicColor + ')';
+
+  // Fill description from mock data
+  var preview = taskPreviews[name] || defaultPreview;
+  document.getElementById('previewDescription').innerHTML = preview.description;
+  document.getElementById('previewType').textContent = preview.type;
+  document.getElementById('previewDifficulty').textContent = preview.difficulty;
+
+  // Show warning if switching from a different active task
+  var warning = document.getElementById('previewWarning');
+  if (activeTask && activeTask.name !== name) {
+    warning.style.display = 'flex';
+    document.getElementById('previewCurrentTaskName').textContent = activeTask.name;
+  } else {
+    warning.style.display = 'none';
+  }
+
+  // Button text: "Continue" if same task, "Start" if new
+  var startBtn = document.getElementById('previewStartBtn');
+  if (activeTask && activeTask.name === name) {
+    startBtn.textContent = 'Продолжить задачу';
+  } else {
+    startBtn.textContent = 'Начать задачу';
+  }
+
+  showPage('pagePreview');
+}
+
+// ===== startTask: actually starts the task (transitions to editor) =====
+function startTask() {
+  if (!previewTask) return;
+
+  var isNewTask = !activeTask || activeTask.name !== previewTask.name;
+
+  activeTask = {
+    name: previewTask.name,
+    topic: topicLabels[previewTask.topic] || previewTask.topic,
+    type: 'код с нуля'
+  };
+
+  // Update editor breadcrumb
+  document.getElementById('editorTaskName').textContent = previewTask.name;
+  var topicLabel = document.getElementById('editorTopicLabel');
+  topicLabel.textContent = topicLabels[previewTask.topic] || previewTask.topic;
+  topicLabel.style.color = 'var(' + (topicColors[previewTask.topic] || '--topic-collections') + ')';
+
+  // Update collapsed bar label
+  document.getElementById('collapsedBarLabel').textContent = previewTask.name;
+
+  // Update pill on all pages
+  updateActiveTaskPills();
+
+  // Update active card in catalog
+  activeTaskCardKey = previewTask.name;
+
+  showPage('pageEditor');
+  if (isNewTask) {
+    resetEditorState();
+  }
+}
+
+function nextTask() {
+  openTask('Queue: Симуляция очереди', 'collections');
+  showToast('Следующая задача загружена', 'success');
+}
+
+// ===== TASK PANEL (Fix #2 + Fix #4 + Nav-Fix #1) =====
+function toggleTaskPanel() {
+  var panel = document.getElementById('taskPanel');
+  var icon = document.getElementById('taskToggleIcon');
+  var btn = document.getElementById('btnToggleTask');
+  var collapsedBar = document.getElementById('taskPanelCollapsedBar');
+  panel.classList.toggle('collapsed');
+  var isCollapsed = panel.classList.contains('collapsed');
+  icon.textContent = isCollapsed ? '▼' : '▲';
+  /* Nav-Fix #1: toggle active class + chevron on the panel-toggle button */
+  var chevron = btn.querySelector('.chevron');
+  if (isCollapsed) {
+    btn.classList.remove('active');
+    if (chevron) chevron.textContent = '▸';
+    collapsedBar.classList.add('visible');
+  } else {
+    btn.classList.add('active');
+    if (chevron) chevron.textContent = '▾';
+    collapsedBar.classList.remove('visible');
+  }
+}
+
+// ===== LINE NUMBERS =====
+function updateLineNumbers() {
+  var editor = document.getElementById('codeEditor');
+  var lines = editor.value.split('\n').length;
+  var container = document.getElementById('lineNumbers');
+  var html = '';
+  for (var i = 1; i <= lines; i++) {
+    html += '<span>' + i + '</span>';
+  }
+  container.innerHTML = html;
+}
+updateLineNumbers();
+
+// ===== AUTOSAVE INDICATOR =====
+var saveTimer = null;
+function markUnsaved() {
+  document.getElementById('saveStatus').innerHTML = 'Сохраняем… <span style="color:var(--warning);">●</span>';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function() {
+    document.getElementById('saveStatus').innerHTML = 'Сохранено <span style="color:var(--success);">●</span>';
+  }, 800);
+}
+
+// ===== BOTTOM PANEL (Fix #4: collapsed shows tabs) =====
+function switchBPTab(tabId, btn) {
+  document.querySelectorAll('.bp-tab').forEach(function(t) { t.classList.remove('active'); });
+  btn.classList.add('active');
+  document.querySelectorAll('.bp-content-tab').forEach(function(t) { t.classList.remove('active'); });
+  var mapping = { console: 'tabConsole', tests: 'tabTests' };
+  if (mapping[tabId]) document.getElementById(mapping[tabId]).classList.add('active');
+  /* Declutter #7: clicking a tab expands collapsed bottom panel */
+  var panel = document.getElementById('bottomPanel');
+  if (panel.classList.contains('collapsed')) {
+    panel.classList.remove('collapsed');
+    bottomPanelVisible = true;
+    document.querySelector('.bp-close').textContent = '\u25BC';
+  }
+}
+
+/* Declutter #7: bottom panel collapsed by default */
+var bottomPanelVisible = false;
+function toggleBottomPanel() {
+  var panel = document.getElementById('bottomPanel');
+  var btn = document.querySelector('.bp-close');
+  bottomPanelVisible = !bottomPanelVisible;
+  if (bottomPanelVisible) {
+    panel.style.height = '220px';
+    panel.classList.remove('collapsed');
+    btn.textContent = '▼';
+  } else {
+    // Fix #4: collapse to 40px (tabs only) instead of 0
+    panel.classList.add('collapsed');
+    btn.textContent = '▲';
+  }
+}
+
+// ===== RESIZE HANDLE =====
+var resizeHandle = document.getElementById('resizeHandle');
+var isResizing = false;
+resizeHandle.addEventListener('mousedown', function(e) {
+  isResizing = true;
+  resizeHandle.classList.add('active');
+  document.body.style.cursor = 'ns-resize';
+  document.body.style.userSelect = 'none';
+});
+document.addEventListener('mousemove', function(e) {
+  if (!isResizing) return;
+  var panel = document.getElementById('bottomPanel');
+  var editorPage = panel.parentElement;
+  var rect = editorPage.getBoundingClientRect();
+  var newHeight = rect.bottom - e.clientY;
+  if (newHeight > 100 && newHeight < rect.height * 0.6) {
+    panel.style.height = newHeight + 'px';
+    panel.classList.remove('collapsed');
+    bottomPanelVisible = true;
+    document.querySelector('.bp-close').textContent = '▼';
+  }
+});
+document.addEventListener('mouseup', function() {
+  if (isResizing) {
+    isResizing = false;
+    resizeHandle.classList.remove('active');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  }
+});
+
+// ===== RUN CODE =====
+function runCode() {
+  var btn = document.getElementById('btnRun');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Выполняем…';
+
+  switchBPTab('console', document.querySelector('[data-tab="console"]'));
+  if (!bottomPanelVisible) toggleBottomPanel();
+
+  var con = document.getElementById('tabConsole');
+  con.innerHTML = '<div class="console-line system">Компиляция…</div>';
+
+  setTimeout(function() {
+    con.innerHTML += '<div class="console-line system">Компиляция успешна ✓</div>';
+    con.innerHTML += '<div class="console-line system">Запуск Solution.main()…</div>';
+    con.innerHTML += '<div class="console-line info">──────────────────────────────</div>';
+  }, 600);
+
+  setTimeout(function() {
+    con.innerHTML += '<div class="console-line stdout">[2, 4, 6]</div>';
+  }, 1200);
+
+  setTimeout(function() {
+    con.innerHTML += '<div class="console-line info">──────────────────────────────</div>';
+    con.innerHTML += '<div class="console-line system">Процесс завершён за 0.14с (exit code 0)</div>';
+    btn.disabled = false;
+    btn.innerHTML = '<span class="btn-icon">▶</span> Запустить';
+  }, 1600);
+}
+
+// ===== SUBMIT CODE =====
+var submitState = 'initial';
+var submitCancelled = false;
+var attemptCount = 0;
+function submitCode() {
+  var btn = document.getElementById('btnSubmit');
+  var btnRun = document.getElementById('btnRun');
+  btn.disabled = true;
+  btnRun.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Проверяем…';
+  submitCancelled = false;
+
+  // FR18: attempt counter
+  attemptCount++;
+  var counterEl = document.getElementById('attemptCounter');
+  counterEl.style.display = 'inline';
+  document.getElementById('attemptNum').textContent = attemptCount;
+
+  var overlay = document.getElementById('queueOverlay');
+  var queueText = document.getElementById('queueText');
+  var queueProgress = document.getElementById('queueProgress');
+  overlay.classList.add('visible');
+  queueText.textContent = 'Компиляция…';
+  queueProgress.style.width = '10%';
+
+  setTimeout(function() { if (!submitCancelled) { queueText.textContent = 'Позиция в очереди: 2'; queueProgress.style.width = '30%'; } }, 600);
+  setTimeout(function() { if (!submitCancelled) { queueText.textContent = 'Выполнение тестов…'; queueProgress.style.width = '55%'; } }, 1200);
+  setTimeout(function() { if (!submitCancelled) { queueProgress.style.width = '85%'; } }, 1800);
+  setTimeout(function() { if (!submitCancelled) { queueProgress.style.width = '100%'; queueText.textContent = 'Готово!'; } }, 2400);
+
+  setTimeout(function() {
+    if (submitCancelled) return;
+    overlay.classList.remove('visible');
+    btn.disabled = false;
+    btnRun.disabled = false;
+    btn.innerHTML = '✓ Отправить';
+
+    if (submitState === 'initial') { showPartialResults(); submitState = 'partial'; }
+    else { showSuccessResults(); submitState = 'success'; }
+  }, 2800);
+}
+
+// Fix #11: Cancel queue
+function cancelQueue() {
+  submitCancelled = true;
+  var overlay = document.getElementById('queueOverlay');
+  overlay.classList.remove('visible');
+  var btn = document.getElementById('btnSubmit');
+  var btnRun = document.getElementById('btnRun');
+  btn.disabled = false;
+  btnRun.disabled = false;
+  btn.innerHTML = '✓ Отправить';
+  showToast('Проверка отменена', 'error');
+}
+
+function showPartialResults() {
+  switchBPTab('tests', document.querySelector('[data-tab="tests"]'));
+  if (!bottomPanelVisible) toggleBottomPanel();
+
+  var tests = document.getElementById('tabTests');
+  var badge = document.getElementById('testBadge');
+  var counter = document.getElementById('testCounter');
+
+  badge.className = 'badge badge-error'; badge.textContent = '10/12';
+  counter.textContent = '10/12'; counter.style.color = 'var(--warning)';
+
+  tests.innerHTML =
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testBasicEvenNumbers</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testEmptyList</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testAllOddNumbers</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testAllEvenNumbers</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testSingleElement</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testNegativeNumbers</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testZeroIncluded</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testLargeList</span><span class="test-time">0.08s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testPreservesOrder</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testOriginalUnmodified</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon fail">✗</span><span class="test-name" style="color:var(--error)">testUsesIterator</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-expected">Ожидается: использование java.util.Iterator<br>Код должен содержать вызов .iterator() и .hasNext()</div>' +
+    '<div class="test-item"><span class="test-icon fail">✗</span><span class="test-name" style="color:var(--error)">testDuplicateEvenNumbers</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-expected">Ожидается: [2, 2, 4, 4]<br>Получено: [2, 4]</div>' +
+    /* NextTask #3: stuck hint for partial results */
+    '<div class="stuck-hint" id="stuckHint"><button class="stuck-btn" onclick="showReferenceSolution()">Застрял? Посмотреть эталонное решение</button></div>';
+
+  showToast('10 из 12 тестов пройдено — почти!', 'error');
+}
+
+function showSuccessResults() {
+  switchBPTab('tests', document.querySelector('[data-tab="tests"]'));
+  if (!bottomPanelVisible) toggleBottomPanel();
+
+  var tests = document.getElementById('tabTests');
+  var badge = document.getElementById('testBadge');
+  var counter = document.getElementById('testCounter');
+  var banner = document.getElementById('successBanner');
+
+  badge.className = 'badge badge-success'; badge.textContent = '12/12';
+  counter.textContent = '12/12'; counter.style.color = 'var(--success)';
+
+  tests.innerHTML =
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testBasicEvenNumbers</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testEmptyList</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testAllOddNumbers</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testAllEvenNumbers</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testSingleElement</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testNegativeNumbers</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testZeroIncluded</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testLargeList</span><span class="test-time">0.08s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testPreservesOrder</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testOriginalUnmodified</span><span class="test-time">0.02s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testUsesIterator</span><span class="test-time">0.01s</span></div>' +
+    '<div class="test-item"><span class="test-icon pass">✓</span><span class="test-name">testDuplicateEvenNumbers</span><span class="test-time">0.01s</span></div>';
+
+  banner.classList.add('visible');
+  showToast('Все тесты пройдены!', 'success');
+
+  /* NextTask #2: show next task section after success */
+  showNextTaskSection();
+}
+
+function resetEditorState() {
+  submitState = 'initial';
+  attemptCount = 0;
+  document.getElementById('testBadge').className = 'badge';
+  document.getElementById('testBadge').textContent = '';
+  document.getElementById('testCounter').textContent = '—/12';
+  document.getElementById('testCounter').style.color = '';
+  document.getElementById('tabConsole').innerHTML =
+    '<div class="console-line info">// Нажмите «▶ Запустить» (Ctrl+R) для выполнения кода</div>' +
+    '<div class="console-line info">// или «✓ Отправить» (Ctrl+Enter) для проверки тестами</div>';
+  document.getElementById('tabTests').innerHTML = '<div class="console-line info">Тесты ещё не запускались</div>';
+  document.getElementById('successBanner').classList.remove('visible');
+  /* NextTask #2: hide next-task-section on reset */
+  var nts = document.getElementById('nextTaskSection');
+  if (nts) nts.style.display = 'none';
+  document.getElementById('saveStatus').innerHTML = 'Сохранено <span style="color:var(--success);">●</span>';
+  switchBPTab('console', document.querySelector('[data-tab="console"]'));
+}
+
+// ===== RESET CODE =====
+var originalCode = document.getElementById('codeEditor').value;
+function resetCode() {
+  if (confirm('Сбросить код к исходному шаблону? Текущие изменения будут потеряны.')) {
+    document.getElementById('codeEditor').value = originalCode;
+    updateLineNumbers();
+    highlightCode();
+    resetEditorState();
+    showToast('Код сброшен', 'success');
+  }
+}
+
+// ===== CONTEXT MENU =====
+function showCtxMenu(e) {
+  var menu = document.getElementById('ctxMenu');
+  var x = Math.min(e.clientX, window.innerWidth - 260);
+  var y = Math.min(e.clientY, window.innerHeight - 340);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+  menu.classList.add('visible');
+  e.preventDefault();
+}
+function hideCtxMenu() {
+  document.getElementById('ctxMenu').classList.remove('visible');
+}
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.ctx-menu')) hideCtxMenu();
+});
+
+function execCtx(action) {
+  hideCtxMenu();
+  switch(action) {
+    case 'cut': document.execCommand('cut'); showToast('Вырезано', 'success'); break;
+    case 'copy': document.execCommand('copy'); showToast('Скопировано', 'success'); break;
+    case 'paste':
+      navigator.clipboard.readText().then(function(text) {
+        document.execCommand('insertText', false, text);
+        highlightCode();
+      }).catch(function() { showToast('Вставка заблокирована браузером', 'error'); });
+      break;
+    case 'format': showToast('Код отформатирован', 'success'); break;
+    case 'comment': showToast('Строка закомментирована', 'success'); break;
+    case 'duplicate': showToast('Строка дублирована', 'success'); break;
+    case 'fontUp': changeFontSize(1); break;
+    case 'fontDown': changeFontSize(-1); break;
+    case 'reset': resetCode(); break;
+  }
+}
+
+// ===== FONT SIZE =====
+var currentFontSize = 14;
+function changeFontSize(delta) {
+  currentFontSize = Math.max(11, Math.min(22, currentFontSize + delta));
+  document.getElementById('codeEditor').style.fontSize = currentFontSize + 'px';
+  document.getElementById('codeHighlight').style.fontSize = currentFontSize + 'px';
+  document.getElementById('lineNumbers').style.fontSize = currentFontSize + 'px';
+  showToast('Шрифт: ' + currentFontSize + 'px', 'success');
+}
+
+// ===== TOAST (Fix #15: fade-out animation) =====
+var toastTimer = null;
+function showToast(message, type) {
+  var toast = document.getElementById('toast');
+  toast.classList.remove('toast-hiding');
+  toast.className = 'toast visible toast-' + type;
+  var icon = type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ';
+  var color = type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--error)' : 'var(--accent)';
+  toast.innerHTML = '<span class="toast-icon" style="color:' + color + '">' + icon + '</span> ' + message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() {
+    toast.classList.add('toast-hiding');
+    setTimeout(function() {
+      toast.classList.remove('visible', 'toast-hiding');
+      toast.className = 'toast';
+    }, 300);
+  }, 2500);
+}
+
+// ===== SOLUTIONS =====
+function showSolutions() { showPage('pageSolutions'); }
+
+// ===== Nav-Fix #4 + UX-Fix #2: AVATAR DROPDOWN (repositioned to topnav-group) =====
+function toggleAvatarDropdown(e) {
+  e.stopPropagation();
+  e.preventDefault();
+  /* UX-Fix #2: dropdown is now a sibling of the profile tab inside .topnav-group */
+  var group = e.target.closest('.topnav-group');
+  if (!group) return;
+  var dropdown = group.querySelector('.avatar-dropdown');
+  if (!dropdown) return;
+  dropdown.classList.toggle('visible');
+}
+
+function closeAvatarDropdowns() {
+  document.querySelectorAll('.avatar-dropdown.visible').forEach(function(d) {
+    d.classList.remove('visible');
+  });
+}
+
+function showCtxMenu(e) {
+  e.preventDefault();
+  var menu = document.getElementById('ctxMenu');
+  var x = Math.min(e.clientX, window.innerWidth - 260);
+  var y = Math.min(e.clientY, window.innerHeight - 340);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+  menu.classList.add('visible');
+}
+
+function hideCtxMenu() {
+  var menu = document.getElementById('ctxMenu');
+  if (menu) menu.classList.remove('visible');
+}
+
+function highlightJava(code) {
+  var keywords = ['abstract','assert','boolean','break','byte','case','catch','char',
+    'class','const','continue','default','do','double','else','enum','extends',
+    'final','finally','float','for','goto','if','implements','import','instanceof',
+    'int','interface','long','native','new','package','private','protected','public',
+    'return','short','static','strictfp','super','switch','synchronized','this',
+    'throw','throws','transient','try','void','volatile','while','null','true','false'];
+  var escaped = code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  var kwPattern = new RegExp('\\b(' + keywords.join('|') + ')\\b', 'g');
+  return escaped.replace(kwPattern, '<span class="kw">$1</span>');
+}
+
+document.addEventListener('click', function() {
+  closeAvatarDropdowns();
+  hideCtxMenu();
+});
+
+})();
+
+// === Auth functions (FR1-3) ===
+function doLogin() {
+  var name = document.getElementById('loginName').value;
+  var pass = document.getElementById('loginPassword').value;
+  if (!name || !pass) {
+    document.getElementById('loginError').style.display = 'block';
+    document.getElementById('loginError').textContent = 'Заполните все поля';
+    return;
+  }
+  document.getElementById('loginError').style.display = 'none';
+  showPage('pageCatalog');
+  showToast('Добро пожаловать, ' + name + '!', 'success');
+}
+
+function doRegister() {
+  var name = document.getElementById('regName').value;
+  var pass = document.getElementById('regPassword').value;
+  var confirm = document.getElementById('regPasswordConfirm').value;
+  var errEl = document.getElementById('regError');
+  if (!name || !pass || !confirm) {
+    errEl.textContent = 'Заполните все поля';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (pass !== confirm) {
+    errEl.textContent = 'Пароли не совпадают';
+    errEl.style.display = 'block';
+    return;
+  }
+  errEl.style.display = 'none';
+  showPage('pageCatalog');
+  showToast('Аккаунт создан! Добро пожаловать, ' + name + '!', 'success');
+}
+
+// === Reference solution (FR15-16) ===
+function showReferenceSolution() {
+  document.getElementById('refSolutionOverlay').classList.add('visible');
+  var codeEl = document.getElementById('refSolutionCode');
+  var temp = document.createElement('textarea');
+  temp.innerHTML = codeEl.innerHTML;
+  codeEl.innerHTML = highlightJava(temp.value);
+}
+
+function closeReferenceSolution() {
+  document.getElementById('refSolutionOverlay').classList.remove('visible');
+}
+
+// === FR12: Compilation error state ===
+function showCompilationError() {
+  switchBPTab('console', document.querySelector('[data-tab="console"]'));
+  if (!bottomPanelVisible) toggleBottomPanel();
+  var con = document.getElementById('tabConsole');
+  con.innerHTML =
+    '<div class="console-line system">Компиляция…</div>' +
+    '<div class="console-line stderr">Ошибка компиляции:</div>' +
+    '<div class="console-line stderr">Solution.java:7: error: incompatible types: String cannot be converted to int</div>' +
+    '<div class="console-line stderr">        int num = it.next();</div>' +
+    '<div class="console-line stderr">                      ^</div>' +
+    '<div class="console-line stderr">1 error</div>';
+  showToast('Ошибка компиляции', 'error');
+}
+</script>
+
+<!-- Declutter #1: Now Playing mini-bar removed -->
+
+</body>
+</html>

@@ -1,0 +1,29 @@
+plan_inputs:
+  - file: docs/prd.md
+    role: requirements
+  - file: docs/architecture.md
+    role: technical_context
+  - file: docs/ux-design-specification.md
+    role: design_context
+
+plan_output_path: docs/sprint-artifacts/sprint-tasks.md
+plan_mode: bmad
+plan_interleaved: true
+plan_max_waves: 2
+plan_no_interactive: true
+plan_validation_enabled: true
+plan_reasoning_generate: xhigh
+plan_reasoning_review: xhigh
+plan_metrics_output: docs/sprint-artifacts/plan-metrics.jsonl
+
+log_dir: .ralph/logs
+stories_dir: docs/sprint-artifacts
+
+model_execute: claude-opus-4-6
+model_review: claude-sonnet-4-6
+
+max_turns: 10
+max_iterations: 10
+max_review_iterations: 6
+review_every: 1
+review_min_severity: MEDIUM

@@ -1,0 +1,61 @@
+     1→# Sprint Status Template
+     2→# This is an EXAMPLE showing the expected format
+     3→# The actual file will be generated with all epics/stories from your epic files
+     4→
+     5→# generated: {date}
+     6→# project: {project_name}
+     7→# project_key: {project_key}
+     8→# tracking_system: {tracking_system}
+     9→# story_location: {story_location}
+    10→
+    11→# STATUS DEFINITIONS:
+    12→# ==================
+    13→# Epic Status:
+    14→#   - backlog: Epic exists in epic file but not contexted
+    15→#   - contexted or in-progress
+    16→#   - done: Epic completed
+    17→#
+    18→# Story Status:
+    19→#   - backlog: Story only exists in epic file
+    20→#   - drafted: Story file created in stories folder by *create-story
+    21→#   - ready-for-dev: Draft approved and story context created by *story-ready
+    22→#   - in-progress: Developer actively working on implementation by *dev-story
+    23→#   - review: Implementation complete, ready for review by *code-review
+    24→#   - done: Story completed by *story-done
+    25→#
+    26→# Retrospective Status:
+    27→#   - optional: Can be completed but not required
+    28→#   - completed: Retrospective has been done by *retrospective
+    29→#
+    30→# WORKFLOW NOTES:
+    31→# ===============
+    32→# - Epics should be marked `in-progress` before stories can be marked beyond `backlog`
+    33→# - SM typically drafts next story ONLY after previous one is 'done' to incorporate learnings
+    34→# - Dev moves story to 'review', dev reviews, then Dev moves to 'done'
+    35→
+    36→# EXAMPLE STRUCTURE (your actual epics/stories will replace these):
+    37→
+    38→generated: 05-06-2-2025 21:30
+    39→project: My Awesome Project
+    40→project_key: jira-1234
+    41→tracking_system: file-system
+    42→story_location: "{story_location}"
+    43→
+    44→development_status:
+    45→  epic-1: backlog
+    46→  1-1-user-authentication: done
+    47→  1-2-account-management: drafted
+    48→  1-3-plant-data-model: backlog
+    49→  1-4-add-plant-manual: backlog
+    50→  epic-1-retrospective: optional
+    51→
+    52→  epic-2: backlog
+    53→  2-1-personality-system: backlog
+    54→  2-2-chat-interface: backlog
+    55→  2-3-llm-integration: backlog
+    56→  epic-2-retrospective: optional
+    57→
+
+<system-reminder>
+Whenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.
+</system-reminder>

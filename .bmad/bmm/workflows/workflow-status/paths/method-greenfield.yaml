@@ -1,0 +1,103 @@
+     1→# BMad Method - Greenfield
+     2→# Full product + architecture planning for greenfield projects (10-50+ stories typically)
+     3→
+     4→method_name: "BMad Method"
+     5→track: "bmad-method"
+     6→field_type: "greenfield"
+     7→description: "Complete product and system design methodology for greenfield projects"
+     8→
+     9→phases:
+    10→  - phase: 0
+    11→    name: "Discovery (Optional)"
+    12→    optional: true
+    13→    note: "User-selected during workflow-init"
+    14→    workflows:
+    15→      - id: "brainstorm-project"
+    16→        optional: true
+    17→        agent: "analyst"
+    18→        command: "brainstorm-project"
+    19→        included_by: "user_choice"
+    20→        note: "Uses core brainstorming workflow with project context template"
+    21→
+    22→      - id: "research"
+    23→        optional: true
+    24→        agent: "analyst"
+    25→        command: "research"
+    26→        included_by: "user_choice"
+    27→        note: "Can have multiple research workflows"
+    28→
+    29→      - id: "product-brief"
+    30→        optional: true
+    31→        agent: "analyst"
+    32→        command: "product-brief"
+    33→        included_by: "user_choice"
+    34→        note: "Recommended for greenfield Method projects"
+    35→
+    36→  - phase: 1
+    37→    name: "Planning"
+    38→    required: true
+    39→    workflows:
+    40→      - id: "prd"
+    41→        required: true
+    42→        agent: "pm"
+    43→        command: "prd"
+    44→        output: "Product Requirements Document with FRs and NFRs"
+    45→
+    46→      - id: "validate-prd"
+    47→        optional: true
+    48→        agent: "pm"
+    49→        command: "validate-prd"
+    50→        note: "Quality check for PRD completeness"
+    51→
+    52→      - id: "create-ux-design"
+    53→        conditional: "if_has_ui"
+    54→        agent: "ux-designer"
+    55→        command: "create-ux-design"
+    56→        note: "Determined after PRD - user/agent decides if needed"
+    57→
+    58→  - phase: 2
+    59→    name: "Solutioning"
+    60→    required: true
+    61→    workflows:
+    62→      - id: "create-architecture"
+    63→        required: true
+    64→        agent: "architect"
+    65→        command: "create-architecture"
+    66→        output: "System architecture document"
+    67→        note: "Complete system design for greenfield projects"
+    68→
+    69→      - id: "create-epics-and-stories"
+    70→        required: true
+    71→        agent: "pm"
+    72→        command: "create-epics-and-stories"
+    73→        note: "Required: Break down PRD into implementable epics and stories with full context (PRD + UX + Architecture)"
+    74→
+    75→      - id: "test-design"
+    76→        recommended: true
+    77→        agent: "tea"
+    78→        command: "test-design"
+    79→        output: "System-level testability review"
+    80→        note: "Testability assessment before gate check - auto-detects system-level mode"
+    81→
+    82→      - id: "validate-architecture"
+    83→        optional: true
+    84→        agent: "architect"
+    85→        command: "validate-architecture"
+    86→        note: "Quality check for architecture completeness"
+    87→
+    88→      - id: "implementation-readiness"
+    89→        required: true
+    90→        agent: "architect"
+    91→        command: "implementation-readiness"
+    92→        note: "Validates PRD + UX + Architecture + Epics + Testability cohesion before implementation"
+    93→
+    94→  - phase: 3
+    95→    name: "Implementation"
+    96→    required: true
+    97→    workflows:
+    98→      - id: "sprint-planning"
+    99→        required: true
+   100→        agent: "sm"
+   101→        command: "sprint-planning"
+   102→        note: "Creates sprint plan - subsequent work tracked there"
+   103→

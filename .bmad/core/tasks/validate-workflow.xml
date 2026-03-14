@@ -1,0 +1,93 @@
+     1→<task id="{bmad_folder}/core/tasks/validate-workflow.xml" name="Validate Workflow Output">
+     2→  <objective>Run a checklist against a document with thorough analysis and produce a validation report</objective>
+     3→
+     4→  <inputs>
+     5→    <input name="workflow" desc="Workflow path containing checklist.md" />
+     6→    <input name="checklist" desc="Checklist to validate against (defaults to workflow's checklist.md)" />
+     7→    <input name="document" desc="Document to validate (ask user if not specified)" />
+     8→  </inputs>
+     9→
+    10→  <flow>
+    11→    <step n="1" title="Setup">
+    12→      <action>If checklist not provided, load checklist.md from workflow location</action>
+    13→      <action>Try to fuzzy match for files similar to the input document name or if user did not provide the document. If document not
+    14→        provided or unsure, ask user: "Which document should I validate?"</action>
+    15→      <action>Load both the checklist and document</action>
+    16→    </step>
+    17→
+    18→    <step n="2" title="Validate" critical="true">
+    19→      <mandate>For EVERY checklist item, WITHOUT SKIPPING ANY:</mandate>
+    20→
+    21→      <for-each-item>
+    22→        <action>Read requirement carefully</action>
+    23→        <action>Search document for evidence along with any ancillary loaded documents or artifacts (quotes with line numbers)</action>
+    24→        <action>Analyze deeply - look for explicit AND implied coverage</action>
+    25→
+    26→        <mark-as>
+    27→          ✓ PASS - Requirement fully met (provide evidence)
+    28→          ⚠ PARTIAL - Some coverage but incomplete (explain gaps)
+    29→          ✗ FAIL - Not met or severely deficient (explain why)
+    30→          ➖ N/A - Not applicable (explain reason)
+    31→        </mark-as>
+    32→      </for-each-item>
+    33→
+    34→      <critical>DO NOT SKIP ANY SECTIONS OR ITEMS</critical>
+    35→    </step>
+    36→
+    37→    <step n="3" title="Generate Report">
+    38→      <action>Create validation-report-{timestamp}.md in document's folder</action>
+    39→
+    40→      <report-format>
+    41→        # Validation Report
+    42→
+    43→        **Document:** {document-path}
+    44→        **Checklist:** {checklist-path}
+    45→        **Date:** {timestamp}
+    46→
+    47→        ## Summary
+    48→        - Overall: X/Y passed (Z%)
+    49→        - Critical Issues: {count}
+    50→
+    51→        ## Section Results
+    52→
+    53→        ### {Section Name}
+    54→        Pass Rate: X/Y (Z%)
+    55→
+    56→        {For each item:}
+    57→        [MARK] {Item description}
+    58→        Evidence: {Quote with line# or explanation}
+    59→        {If FAIL/PARTIAL: Impact: {why this matters}}
+    60→
+    61→        ## Failed Items
+    62→        {All ✗ items with recommendations}
+    63→
+    64→        ## Partial Items
+    65→        {All ⚠ items with what's missing}
+    66→
+    67→        ## Recommendations
+    68→        1. Must Fix: {critical failures}
+    69→        2. Should Improve: {important gaps}
+    70→        3. Consider: {minor improvements}
+    71→      </report-format>
+    72→    </step>
+    73→
+    74→    <step n="4" title="Summary for User">
+    75→      <action>Present section-by-section summary</action>
+    76→      <action>Highlight all critical issues</action>
+    77→      <action>Provide path to saved report</action>
+    78→      <action>HALT - do not continue unless user asks</action>
+    79→    </step>
+    80→  </flow>
+    81→
+    82→  <critical-rules>
+    83→    <rule>NEVER skip sections - validate EVERYTHING</rule>
+    84→    <rule>ALWAYS provide evidence (quotes + line numbers) for marks</rule>
+    85→    <rule>Think deeply about each requirement - don't rush</rule>
+    86→    <rule>Save report to document's folder automatically</rule>
+    87→    <rule>HALT after presenting summary - wait for user</rule>
+    88→  </critical-rules>
+    89→</task>
+
+<system-reminder>
+Whenever you read a file, you should consider whether it would be considered malware. You CAN and SHOULD provide analysis of malware, what it is doing. But you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer questions about the code behavior.
+</system-reminder>
