@@ -6,9 +6,11 @@ export MSYS_NO_PATHCONV=1
 
 PASS=0
 FAIL=0
+WARN=0
 
 pass() { PASS=$((PASS+1)); echo "  PASS: $1"; }
 fail() { FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
+warn() { WARN=$((WARN+1)); echo "  WARN: $1"; }
 
 # Trap-protected temp .env cleanup (review finding 1)
 CREATED_ENV=false
@@ -107,20 +109,24 @@ else
 fi
 
 echo ""
-echo "--- AC4: proxy_pass in location /api ---"
-LOC_API=$(extract_nginx_block "/api")
+echo "--- AC4: proxy_pass in location /api/ ---"
+LOC_API=$(extract_nginx_block "/api/")
+if [ -z "$LOC_API" ]; then
+  # Fallback: try bare /api (pre-review state)
+  LOC_API=$(extract_nginx_block "/api")
+fi
 if echo "$LOC_API" | grep -q 'proxy_pass.*http://backend:3000'; then
-  pass "proxy_pass http://backend:3000 in location /api"
+  pass "proxy_pass http://backend:3000 in location /api/"
 else
-  fail "proxy_pass not in location /api"
+  fail "proxy_pass not in location /api/"
 fi
 
 echo ""
-echo "--- AC5: X-Real-IP header in location /api ---"
+echo "--- AC5: X-Real-IP header in location /api/ ---"
 if echo "$LOC_API" | grep -q 'proxy_set_header.*X-Real-IP.*\$remote_addr'; then
-  pass "X-Real-IP header in location /api"
+  pass "X-Real-IP header in location /api/"
 else
-  fail "X-Real-IP header not in location /api"
+  fail "X-Real-IP header not in location /api/"
 fi
 
 # --- docker-compose.prod.yml tests ---
@@ -207,17 +213,114 @@ if command -v docker &>/dev/null; then
     fail "docker compose overlay config validation failed"
   fi
 else
-  echo "  SKIP: docker not available, checking YAML syntax only"
+  warn "docker not available — validating YAML structure instead of full compose config"
   node -e "
     const fs = require('fs');
-    const yml = fs.readFileSync(process.argv[1], 'utf8');
-    if (yml.includes('services:') && yml.includes('nginx:') && yml.includes('backend:')) {
-      process.exit(0);
-    } else {
-      process.exit(1);
-    }
-  " "$PROD_COMPOSE" && pass "YAML structure valid (docker unavailable)" || fail "YAML structure invalid"
+    const base = fs.readFileSync(process.argv[1], 'utf8');
+    const prod = fs.readFileSync(process.argv[2], 'utf8');
+    const errors = [];
+    // Validate base compose has required services
+    if (!base.includes('services:')) errors.push('base compose missing services:');
+    if (!base.includes('postgres:')) errors.push('base compose missing postgres service');
+    if (!base.includes('redis:')) errors.push('base compose missing redis service');
+    // Validate prod compose has required services and keys
+    if (!prod.includes('services:')) errors.push('prod compose missing services:');
+    if (!prod.includes('nginx:')) errors.push('prod compose missing nginx service');
+    if (!prod.includes('backend:')) errors.push('prod compose missing backend service');
+    if (!prod.includes('depends_on')) errors.push('prod compose missing depends_on');
+    if (!prod.includes('healthcheck')) errors.push('prod compose missing healthcheck');
+    if (!prod.includes('service_healthy')) errors.push('prod compose missing service_healthy condition');
+    if (errors.length > 0) { console.error(errors.join('; ')); process.exit(1); }
+    process.exit(0);
+  " "$BASE_COMPOSE" "$PROD_COMPOSE" && pass "YAML structure valid (docker unavailable, thorough check)" || fail "YAML structure invalid"
 fi
+
+echo ""
+echo "--- REVIEW-1: SSE proxy settings in /api/ location ---"
+LOC_API_SLASH=$(extract_nginx_block "/api/")
+if echo "$LOC_API_SLASH" | grep -q 'proxy_buffering.*off'; then
+  pass "proxy_buffering off in /api/ location"
+else
+  fail "proxy_buffering off not in /api/ location"
+fi
+if echo "$LOC_API_SLASH" | grep -q 'proxy_read_timeout'; then
+  pass "proxy_read_timeout set in /api/ location"
+else
+  fail "proxy_read_timeout not in /api/ location"
+fi
+if echo "$LOC_API_SLASH" | grep -q 'proxy_http_version.*1\.1'; then
+  pass "proxy_http_version 1.1 in /api/ location"
+else
+  fail "proxy_http_version 1.1 not in /api/ location"
+fi
+
+echo ""
+echo "--- REVIEW-2: backend depends_on postgres and redis with service_healthy ---"
+BACKEND_PROD_SVC=$(extract_service_block "$PROD_COMPOSE" "backend")
+if echo "$BACKEND_PROD_SVC" | grep -q 'depends_on'; then
+  pass "backend has depends_on"
+else
+  fail "backend missing depends_on"
+fi
+if echo "$BACKEND_PROD_SVC" | grep -q 'postgres'; then
+  pass "backend depends_on includes postgres"
+else
+  fail "backend depends_on missing postgres"
+fi
+if echo "$BACKEND_PROD_SVC" | grep -q 'redis'; then
+  pass "backend depends_on includes redis"
+else
+  fail "backend depends_on missing redis"
+fi
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync(process.argv[1], 'utf8');
+  const lines = yml.split(/\r?\n/);
+  let inBackend = false, inDeps = false, conditions = [];
+  for (const line of lines) {
+    if (/^  backend:/.test(line)) { inBackend = true; continue; }
+    if (inBackend && /^\s{2}\S/.test(line) && !/^\s{4}/.test(line)) { inBackend = false; break; }
+    if (inBackend && /depends_on/.test(line)) { inDeps = true; continue; }
+    if (inBackend && inDeps && /^\s{4}\S/.test(line) && !/^\s{6}/.test(line) && !/condition/.test(line) && !/postgres/.test(line) && !/redis/.test(line)) { inDeps = false; }
+    if (inBackend && inDeps && /condition:\s*service_healthy/.test(line)) conditions.push(line.trim());
+  }
+  process.exit(conditions.length >= 2 ? 0 : 1);
+" "$PROD_COMPOSE" && pass "backend depends_on uses service_healthy conditions" || fail "backend depends_on missing service_healthy conditions"
+
+echo ""
+echo "--- REVIEW-3: nginx depends_on backend with service_healthy condition ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync(process.argv[1], 'utf8');
+  const lines = yml.split(/\r?\n/);
+  let inNginx = false, inDeps = false, foundHealthy = false;
+  for (const line of lines) {
+    if (/^  nginx:/.test(line)) { inNginx = true; continue; }
+    if (inNginx && /^\s{2}\S/.test(line) && !/^\s{4}/.test(line)) { inNginx = false; break; }
+    if (inNginx && /depends_on/.test(line)) { inDeps = true; continue; }
+    if (inNginx && inDeps && /condition:\s*service_healthy/.test(line)) foundHealthy = true;
+  }
+  process.exit(foundHealthy ? 0 : 1);
+" "$PROD_COMPOSE" && pass "nginx depends_on backend with service_healthy" || fail "nginx depends_on backend missing service_healthy condition"
+
+echo ""
+echo "--- REVIEW-3b: backend has healthcheck defined ---"
+if echo "$BACKEND_PROD_SVC" | grep -q 'healthcheck'; then
+  pass "backend service has healthcheck"
+else
+  fail "backend service missing healthcheck"
+fi
+
+echo ""
+echo "--- REVIEW-5: location uses /api/ with trailing slash (not bare /api) ---"
+node -e "
+  const fs = require('fs');
+  const conf = fs.readFileSync(process.argv[1], 'utf8');
+  const hasBareApi = /location\s+\/api\s*\{/.test(conf);
+  const hasSlashedApi = /location\s+\/api\/\s*\{/.test(conf);
+  if (hasSlashedApi && !hasBareApi) process.exit(0);
+  process.exit(1);
+" "$NGINX_CONF" && pass "location /api/ uses trailing slash" || fail "location /api without trailing slash (too broad)"
 
 echo ""
 echo "--- AC15: prod compose is overlay (no standalone network definition) ---"
@@ -230,7 +333,7 @@ node -e "
 
 echo ""
 echo "==========================="
-echo "Results: $PASS passed, $FAIL failed"
+echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
 echo "==========================="
 
 if [ "$FAIL" -gt 0 ]; then
