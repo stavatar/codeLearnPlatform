@@ -45,6 +45,13 @@ for key in CPU_TIME_LIMIT CPU_EXTRA_TIME WALL_TIME_LIMIT MEMORY_LIMIT STACK_LIMI
   fi
 done
 
+# AC3b: Architecture references in comments
+echo "--- AC3b: Architecture references ---"
+grep -q "^CPU_TIME_LIMIT=.*NFR13" "$CONF" && pass "CPU_TIME_LIMIT references NFR13" || fail "CPU_TIME_LIMIT comment missing NFR13"
+grep -q "^MEMORY_LIMIT=.*NFR7" "$CONF" && pass "MEMORY_LIMIT references NFR7" || fail "MEMORY_LIMIT comment missing NFR7"
+grep -q "^MAX_PROCESSES=.*NFR7" "$CONF" && pass "MAX_PROCESSES references NFR7" || fail "MAX_PROCESSES comment missing NFR7"
+grep -q "^ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT=.*NFR7" "$CONF" && pass "ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT references NFR7" || fail "ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT comment missing NFR7"
+
 # Summary
 echo ""
 echo "=== Results: ${PASS} passed, ${FAIL} failed ==="
