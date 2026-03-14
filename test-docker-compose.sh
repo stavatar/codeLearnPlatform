@@ -24,19 +24,46 @@ grep -q 'POSTGRES_USER' "$FILE" && pass "POSTGRES_USER env defined" || fail "POS
 grep -q 'POSTGRES_PASSWORD' "$FILE" && pass "POSTGRES_PASSWORD env defined" || fail "POSTGRES_PASSWORD env missing"
 grep -q 'POSTGRES_DB' "$FILE" && pass "POSTGRES_DB env defined" || fail "POSTGRES_DB env missing"
 grep -q 'pgdata' "$FILE" && pass "pgdata volume referenced" || fail "pgdata volume missing"
-grep -q 'healthcheck' "$FILE" && pass "postgres healthcheck present" || fail "postgres healthcheck missing"
+
+# [HIGH] Credentials must NOT be hardcoded — must use env var interpolation (${VAR:-default})
+echo "--- REVIEW: No hardcoded credentials ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const pgBlock = yml.match(/^  postgres:.*?(?=^  \w|\Z)/ms);
+  if (!pgBlock) { process.exit(1); }
+  const envLines = pgBlock[0].match(/POSTGRES_(USER|PASSWORD|DB):\s*.+/g) || [];
+  const allInterpolated = envLines.every(l => /\\$\\{/.test(l));
+  process.exit(allInterpolated ? 0 : 1);
+" && pass "postgres credentials use env var interpolation" || fail "postgres credentials are hardcoded"
+
+# [MEDIUM] Healthcheck must be scoped to postgres service block
+echo "--- REVIEW: Postgres healthcheck is service-scoped ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const pgBlock = yml.match(/^  postgres:.*?(?=^  \w|\Z)/ms);
+  if (pgBlock && pgBlock[0].includes('healthcheck') && pgBlock[0].includes('pg_isready')) {
+    process.exit(0);
+  } else {
+    process.exit(1);
+  }
+" && pass "postgres healthcheck is service-scoped" || fail "postgres healthcheck not in postgres block"
 
 # AC3: judge0-server service
 echo "--- AC3: judge0-server service ---"
 grep -q 'judge0-server' "$FILE" && pass "judge0-server service defined" || fail "judge0-server service missing"
 grep -q 'judge0/judge0' "$FILE" && pass "judge0 image used" || fail "judge0 image missing"
 grep -q 'judge0.conf:/judge0.conf' "$FILE" && pass "judge0.conf bind-mount present" || fail "judge0.conf bind-mount missing"
-# judge0-server depends_on — extract block between "judge0-server:" and next top-level service
+# judge0-server depends_on — check service block or YAML anchor (x-judge0-common)
 node -e "
   const fs = require('fs');
   const yml = fs.readFileSync('$FILE','utf8');
-  const match = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
-  if (match && match[0].includes('depends_on') && match[0].includes('postgres') && match[0].includes('redis')) {
+  const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
+  const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
+  const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
+    ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
+  if (block.includes('depends_on') && block.includes('postgres') && block.includes('redis')) {
     process.exit(0);
   } else {
     process.exit(1);
@@ -74,10 +101,63 @@ grep -qE 'replicas.*2|replicas: 2' "$FILE" && pass "judge0-worker replicas: 2" |
 echo "--- AC6: redis service ---"
 grep -q 'redis:7-alpine' "$FILE" && pass "redis image is redis:7-alpine" || fail "redis image not redis:7-alpine"
 
+# [MEDIUM] Redis must have healthcheck
+echo "--- REVIEW: Redis healthcheck ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const redisBlock = yml.match(/^  redis:.*?(?=^  \w|\Z)/ms);
+  if (redisBlock && redisBlock[0].includes('healthcheck') && redisBlock[0].includes('redis-cli')) {
+    process.exit(0);
+  } else {
+    process.exit(1);
+  }
+" && pass "redis has healthcheck" || fail "redis missing healthcheck"
+
+# [MEDIUM] judge0 depends_on redis must use service_healthy (not service_started)
+echo "--- REVIEW: judge0 depends_on redis with service_healthy ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const serverBlock = yml.match(/^  judge0-server:.*?(?=^  \w|\Z)/ms);
+  const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
+  const block = (serverBlock && serverBlock[0].includes('<<:') && anchorBlock)
+    ? anchorBlock[0] : (serverBlock ? serverBlock[0] : '');
+  // Check that depends_on section has redis with service_healthy
+  const hasRedisHealthy = /redis:\s*\n\s+condition:\s*service_healthy/.test(block);
+  process.exit(hasRedisHealthy ? 0 : 1);
+" && pass "judge0-server depends_on redis with service_healthy" || fail "judge0-server depends_on redis not using service_healthy"
+
 # AC7: backend-net bridge network
 echo "--- AC7: backend-net bridge network ---"
 grep -q 'backend-net' "$FILE" && pass "backend-net network defined" || fail "backend-net network missing"
 grep -q 'driver: bridge' "$FILE" && pass "backend-net uses bridge driver" || fail "backend-net bridge driver missing"
+
+# [MEDIUM] DRY — judge0 common config should use YAML anchor (x-judge0-common)
+echo "--- REVIEW: DRY — judge0 YAML anchor ---"
+grep -q 'x-judge0-common' "$FILE" && pass "x-judge0-common YAML anchor defined" || fail "x-judge0-common YAML anchor missing"
+
+# [LOW] Restart policy on services
+echo "--- REVIEW: Restart policy ---"
+node -e "
+  const fs = require('fs');
+  const yml = fs.readFileSync('$FILE','utf8');
+  const anchorBlock = yml.match(/^x-judge0-common:.*?(?=^[a-z]|\Z)/ms);
+  const services = ['postgres', 'redis', 'judge0-server', 'judge0-worker'];
+  let ok = true;
+  for (const svc of services) {
+    const re = new RegExp('^  ' + svc.replace('-','.') + ':.*?(?=^  \\\\w|\\\\Z)', 'ms');
+    const block = yml.match(re);
+    if (!block) { ok = false; break; }
+    const hasRestart = block[0].includes('restart:');
+    const usesAnchor = block[0].includes('<<:') && anchorBlock && anchorBlock[0].includes('restart:');
+    if (!hasRestart && !usesAnchor) {
+      ok = false;
+      break;
+    }
+  }
+  process.exit(ok ? 0 : 1);
+" && pass "all services have restart policy" || fail "some services missing restart policy"
 
 # AC8: docker compose config validates (optional — requires docker)
 echo "--- AC8: docker compose config validates ---"
