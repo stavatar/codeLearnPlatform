@@ -1,3 +1,4 @@
+# Production overlay — use with: docker compose -f docker-compose.yml -f docker-compose.prod.yml up
 services:
   nginx:
     image: nginx:alpine
@@ -20,7 +21,3 @@ services:
       - .env
     networks:
       - backend-net
-
-networks:
-  backend-net:
-    driver: bridge
