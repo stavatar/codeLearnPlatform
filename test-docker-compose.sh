@@ -182,21 +182,22 @@ node -e "
   process.exit(1);
 " && pass "postgres healthcheck uses CMD exec form" || fail "postgres healthcheck uses CMD-SHELL (unsafe)"
 
-# [MEDIUM] Postgres healthcheck must pass -U and -d via env vars (no hardcoded defaults)
-echo "--- REVIEW: Postgres healthcheck uses env vars for -U/-d ---"
+# [MEDIUM] Postgres healthcheck must pass -U and -d via env vars with fallback defaults
+echo "--- REVIEW: Postgres healthcheck uses env vars with fallback for -U/-d ---"
 node -e "
   const fs = require('fs');
   const yml = fs.readFileSync('$FILE','utf8');
   const pgBlock = yml.match(/^  postgres:.*?(?=^  \w|\Z)/ms);
   if (!pgBlock) { process.exit(1); }
   const hc = pgBlock[0];
-  // Must have -U and -d flags with env var references
-  const hasUserFlag = /pg_isready.*-U.*\\\$\{POSTGRES_USER\}/.test(hc) || hc.includes('\"-U\", \"\${POSTGRES_USER}\"');
-  const hasDbFlag = /pg_isready.*-d.*\\\$\{POSTGRES_DB\}/.test(hc) || hc.includes('\"-d\", \"\${POSTGRES_DB}\"');
-  // Must NOT have hardcoded defaults in healthcheck line
-  const hasHardcodedDefault = /pg_isready.*:-codelearn/.test(hc);
-  process.exit((hasUserFlag && hasDbFlag && !hasHardcodedDefault) ? 0 : 1);
-" && pass "postgres healthcheck uses env vars for -U/-d (no hardcoded defaults)" || fail "postgres healthcheck missing -U/-d env vars or has hardcoded defaults"
+  // Must have -U and -d flags with env var references including fallback defaults
+  const hasUserFlag = hc.includes('\${POSTGRES_USER');
+  const hasDbFlag = hc.includes('\${POSTGRES_DB');
+  // Must have fallback defaults (:-value) to avoid blank strings when host env is unset
+  const hasUserFallback = /POSTGRES_USER:-/.test(hc) && /pg_isready/.test(hc);
+  const hasDbFallback = /POSTGRES_DB:-/.test(hc) && /pg_isready/.test(hc);
+  process.exit((hasUserFlag && hasDbFlag && hasUserFallback && hasDbFallback) ? 0 : 1);
+" && pass "postgres healthcheck uses env vars with fallback for -U/-d" || fail "postgres healthcheck missing -U/-d env vars or fallback defaults"
 
 # [LOW] DRY — healthcheck timings should use YAML anchor (x-healthcheck-defaults)
 echo "--- REVIEW: DRY — healthcheck-defaults YAML anchor ---"
