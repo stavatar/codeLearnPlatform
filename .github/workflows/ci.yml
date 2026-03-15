@@ -25,6 +25,8 @@ jobs:
           bash test-prisma-init.sh
           bash test-prisma-enums-user.sh
           bash test-prisma-tokens.sh
+          bash backend/prisma/test-schema-topic-task.sh
+          bash backend/prisma/test-schema-submission.sh
 
       - name: Run backend tests
         run: pnpm --filter backend test

@@ -29,9 +29,10 @@ check_model Submission \
   'testResults\s+Json\?' 'Submission: testResults Json optional' \
   'viewedReference\s+Boolean\s+@default\(false\)' 'Submission: viewedReference Boolean @default(false)' \
   'attemptNumber\s+Int[^?]' 'Submission: attemptNumber Int (required)' \
-  'judge0Token\s+String\?' 'Submission: judge0Token String optional' \
+  'judge0Token\s+String\?\s+@unique' 'Submission: judge0Token String? @unique' \
   'createdAt\s+DateTime\s+@default\(now\(\)\)' 'Submission: createdAt with default now' \
-  '@@index\(\[userId\]\)' 'Submission: @@index([userId])' \
+  'updatedAt\s+DateTime\s+@updatedAt' 'Submission: updatedAt with @updatedAt' \
+  '@@index\(\[userId,\s*taskId\]\)' 'Submission: @@index([userId, taskId])' \
   '@@index\(\[taskId\]\)' 'Submission: @@index([taskId])'
 
 # --- User back-relation ---
@@ -51,8 +52,7 @@ check_model Task \
 # --- Prisma validate ---
 echo ""
 echo "--- Prisma validate ---"
-cd backend
-if npx prisma validate 2>&1; then
+if (cd backend && npx prisma validate) 2>&1; then
   pass "prisma validate passes"
 else
   fail "prisma validate fails"

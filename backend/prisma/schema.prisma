@@ -138,9 +138,10 @@ model Submission {
   testResults      Json?
   viewedReference  Boolean          @default(false)
   attemptNumber    Int
-  judge0Token      String?
+  judge0Token      String?          @unique
   createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  @@index([userId])
+  @@index([userId, taskId])
   @@index([taskId])
 }
