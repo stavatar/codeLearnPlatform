@@ -49,6 +49,28 @@ echo "--- Task submissions relation ---"
 check_model Task \
   'submissions\s+Submission\[\]' 'Task has submissions Submission[]'
 
+# --- SubmissionQueue model ---
+echo ""
+echo "--- SubmissionQueue model ---"
+
+grep -q 'model SubmissionQueue' "$SCHEMA" && pass "SubmissionQueue model exists" || fail "SubmissionQueue model exists"
+
+check_model SubmissionQueue \
+  'id\s+String\s+@id\s+@default\(uuid\(\)\)' 'SubmissionQueue: id UUID with default' \
+  'submissionId\s+String\s+@unique' 'SubmissionQueue: submissionId @unique' \
+  'submission\s+Submission\s+@relation\(fields:\s*\[submissionId\],\s*references:\s*\[id\],\s*onDelete:\s*Cascade\)' 'SubmissionQueue: submission relation with onDelete Cascade' \
+  'status\s+SubmissionStatus\s+@default\(PENDING\)' 'SubmissionQueue: status SubmissionStatus @default(PENDING)' \
+  'createdAt\s+DateTime\s+@default\(now\(\)\)' 'SubmissionQueue: createdAt with default now' \
+  'updatedAt\s+DateTime\s+@updatedAt' 'SubmissionQueue: updatedAt with @updatedAt' \
+  '@@index\(\[status,\s*createdAt\]\)' 'SubmissionQueue: @@index([status, createdAt])'
+
+# --- Submission back-relation to queue ---
+echo ""
+echo "--- Submission queue back-relation ---"
+
+check_model Submission \
+  'queue\s+SubmissionQueue\?' 'Submission has queue SubmissionQueue? back-relation'
+
 # --- Prisma validate ---
 echo ""
 echo "--- Prisma validate ---"
