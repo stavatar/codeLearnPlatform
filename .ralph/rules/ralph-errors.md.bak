@@ -1,0 +1,23 @@
+---
+globs: [**/*.ts, **/*.tsx, **/*.js, **/*.jsx]
+---
+# errors
+
+## errors: git add — never suppress errors with 2>/dev/null [backend/] [freq:2] [stage:execute]
+`git add file1 nonexistent 2>/dev/null` fails silently. On some git versions may skip ALL files. Never suppress; list only existing files; use `&&` not `;`.
+
+## errors: Fastify signal handlers — before listen, idempotent, try/catch [backend/src/server.ts] [freq:3] [stage:review]
+Register SIGTERM/SIGINT BEFORE `app.listen()`. Add `shuttingDown` boolean guard for idempotency. Wrap `app.close()` in try/catch. Use async IIFE inside handler, not `.then().catch()` chains.
+
+## errors: Number(process.env.PORT) silently produces NaN [backend/src/server.ts:3] [freq:1] [stage:review]
+`Number("abc")` → NaN → Fastify binds random port silently. Validate: `Number.isInteger(port) && port >= 1 && port <= 65535`, exit(1) on invalid.
+
+## errors: CMD exec form resolves vars from host, not container [docker-compose.yml:30] [freq:2] [stage:review]
+CMD-SHELL resolves `$VAR` inside container. CMD exec form resolves `${VAR}` at compose-time from HOST. Preserve all `:-default` fallbacks when converting.
+
+## errors: JS regex \Z is literal Z, not end-of-string [test-docker-compose.sh:62] [freq:2] [stage:execute]
+Unlike Ruby/Python, JavaScript `\Z` matches literal character Z. Use `$` (without `/m`) or string length check.
+
+## errors: parsePort throw before try/catch creates unguarded rejection [backend/src/server.ts:14,37] [freq:1] [stage:review]
+Synchronous throw before `try/catch` block becomes rejected Promise. Add `start().catch((err) => { console.error(err); process.exit(1); })` or move validation inside the try block.
+

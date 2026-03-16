@@ -1,0 +1,11 @@
+---
+globs: ["**"]
+---
+# Critical Rules (T1)
+
+## misc: stuck-loop canonical — Mutation Asymmetry + review failure [sprint-tasks.md, runner] [freq:20] [stage:both] ANCHOR
+Root cause: commit exists with `[task:ID]` marker but sprint-tasks.md still shows `- [ ]`. Execute sessions cannot mark `- [x]` (Mutation Asymmetry). Runner only advances via new commits. Review session is the only resolution mechanism. Impact: 15+ wasted sessions on task 1, 6+ on task 6, est. $6+ waste. Resolution: (a) successful review session, (b) runner auto-detects marker in git log, (c) manual edit. For future sessions: if `git log --grep='task:ID'` finds commit and task is `- [ ]`, exit immediately.
+
+## cli: commit immediately after green tests [all tasks] [freq:15] [stage:execute] ANCHOR
+VIOLATION: Tasks 1-8 all experienced session interruption between green tests and commit. Chain: `bash test.sh && git add files && git commit -m "msg"`. Never separate into individual tool calls. Commit is the only durable output.
+

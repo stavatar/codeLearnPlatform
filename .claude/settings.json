@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "command": ".ralph/hooks/count-compact.sh",
+            "type": "command"
+          }
+        ],
+        "matcher": "auto"
+      }
+    ]
+  }
+}

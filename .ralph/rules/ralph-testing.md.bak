@@ -1,0 +1,47 @@
+---
+globs: [**/*.ts, **/*.tsx, **/*.js, **/*.jsx]
+---
+# testing
+
+## testing: ATDD build check must capture stderr [test-frontend-scaffold.sh:152] [freq:2] [stage:review]
+`pnpm build > /dev/null 2>&1` discards failure diagnostics. Pattern: `OUT=$(cmd 2>&1); if [ $? -eq 0 ]; then pass; else fail; echo "$OUT"; fi`.
+
+## testing: config assertions — check combined key-value [test-frontend-scaffold.sh:139] [freq:2] [stage:review]
+`content.includes("outDir") && content.includes("dist")` allows false positives. Always check combined: `content.includes("outDir: 'dist'")`.
+
+## testing: YAML service block extraction — line-by-line beats regex [test-docker-compose.sh:60-73] [freq:3] [stage:execute]
+Split on `\r?\n`, capture lines from `^  serviceName:` until next `^  \S`. Avoids regex pitfalls: `$` with `/m` matching EOL not EOS, `\Z` being literal Z in JS, `\r\n` vs `\n` on Windows.
+
+## testing: service-scoped YAML checks require block extraction [test-docker-compose.sh:27] [freq:3] [stage:review]
+File-wide `grep -q 'healthcheck'` passes if ANY service has it. For structural assertions tied to a specific service, extract the block first. Same applies to nginx.conf — scope directive checks to specific location blocks.
+
+## testing: depends_on — verify condition value, not just key [test-docker-compose.sh:35-44] [freq:2] [stage:review]
+Checking `depends_on` contains `postgres` key is insufficient — must verify `condition: service_healthy` vs `service_started`.
+
+## testing: docker-absent fallback must fail, not pass [test-nginx-prod-compose.sh:209-219] [freq:1] [stage:review]
+When `docker compose config` cannot run, replacing with a weaker check + `pass` hides unvalidated ACs. Call `fail` explicitly.
+
+## testing: ensure .env before docker compose config [test-nginx-prod-compose.sh:155] [freq:2] [stage:execute]
+`docker compose config` fails with `env file .env not found`. Test should `cp .env.example .env` before validation, clean up with `trap 'rm -f .env' EXIT`.
+
+## testing: guard node -e with existsSync [test-ci-robots.sh:17-23] [freq:2] [stage:execute]
+`node -e "fs.readFileSync(...)"` on missing file throws ENOENT with ~15 lines of stack trace noise. Guard: `if (!fs.existsSync(path)) process.exit(1);`.
+
+## testing: YAML anchors break text-based assertions [test-docker-compose.sh:59-64] [freq:3] [stage:both]
+When services use `<<: *anchor`, naive block extraction misses inherited properties. Use `docker compose config` for expanded YAML, or check anchor definition directly.
+
+## testing: afterEach must guard uninitialized app [backend/src/app.test.ts:8-10] [freq:1] [stage:review]
+`let app: FastifyInstance` without initializer — `afterEach` calling `await app.close()` throws TypeError if test fails before assignment. Guard with `if (app) await app.close()`. Use `beforeEach` for shared app creation to avoid repetition.
+
+## testing: plugin registration needs explicit assertions [backend/src/app.test.ts] [freq:1] [stage:review]
+Health route test does NOT verify `@fastify/sensible` or `@fastify/cors` registration. Test sensible via `app.httpErrors` defined. Test cors via `Origin` header → `access-control-allow-origin` in response.
+
+## testing: comment-presence tests should verify reference content [test-judge0-conf.sh:41] [freq:1] [stage:review]
+`grep "^${key}=.*#"` passes for any comment. When AC requires traceability references, assert specific content: `grep "^CPU_TIME_LIMIT=.*NFR13"`.
+
+## testing: temp files need trap cleanup [test-nginx-prod-compose.sh:185-198] [freq:1] [stage:execute]
+Use `trap 'rm -f .env' EXIT` immediately after creating temp files. `set -e` alone does not protect against signal-based interruption leaving files on disk.
+
+## testing: regex scope must match assertion target [test-docker-compose.sh:193-198] [freq:2] [stage:review]
+Scoping regex to entire service block causes false positives — `environment:` section matches patterns intended for `healthcheck.test:`. Extract only the target line before applying regex. Also: `\\\$` in bash-embedded JS regex never matches YAML literal `$` — use `includes()` instead.
+

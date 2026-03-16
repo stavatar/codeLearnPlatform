@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "current_epic": "",
+  "wave": 2,
+  "completed": [
+    "project-setup"
+  ],
+  "status": "in-progress",
+  "wave_results": {
+    "db-schema": "skipped",
+    "frontend-shell": "skipped",
+    "project-setup": "done"
+  },
+  "run_id": "skip-phase1",
+  "epic_plan_hash": "96edfaa1d043",
+  "completed_hash": "4ca07fbc87c8"
+}

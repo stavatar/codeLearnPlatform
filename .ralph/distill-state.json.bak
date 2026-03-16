@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "monotonic_task_counter": 2,
+  "last_distill_task": 1,
+  "metrics": {
+    "entries_before": 135,
+    "entries_after": 40,
+    "stale_removed": 95,
+    "categories_preserved": 6,
+    "categories_total": 6,
+    "needs_formatting_fixed": 121,
+    "t1_promotions": 2,
+    "last_distill_time": "2026-03-14T19:09:09Z"
+  }
+}

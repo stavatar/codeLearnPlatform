@@ -1,0 +1,209 @@
+## CATEGORY: cli
+## cli: commit immediately after green tests [all tasks] [freq:15] [stage:execute] ANCHOR
+VIOLATION: Tasks 1-8 all experienced session interruption between green tests and commit. Chain: `bash test.sh && git add files && git commit -m "msg"`. Never separate into individual tool calls. Commit is the only durable output.
+
+## cli: skip reads for pre-existing deliverables [all tasks] [freq:8] [stage:execute]
+VIOLATION: 3-5 sessions wasted per task reading files before implementation. When state is known, go straight to: mkdir → Write → test && commit.
+
+## cli: parallel Write for independent files [config files] [freq:2] [stage:execute]
+Create independent files in single parallel batch (e.g., ci.yml + robots.txt, or package.json + .gitignore + .env.example).
+
+## cli: check git log for task marker before re-creating [sprint-tasks.md] [freq:3] [stage:execute]
+`git log --grep='task:ID'` — if commit exists, exit immediately. No verification needed for completed tasks.
+
+## cli: MINGW pwd vs Node.js path mismatch [test-monorepo-setup.sh:10] [freq:3] [stage:execute]
+Bash `pwd` returns `/d/...`, Node expects `D:\...`. Fix: use `process.cwd()`/`__dirname` inside node, or `cygpath -w`. In tests: `JSON.parse(require('fs').readFileSync('file','utf8'))` with relative path.
+
+## cli: pnpm create vite — remove stub, restore scoped name [frontend/package.json] [freq:1] [stage:execute]
+Delete existing workspace stub before scaffold. After: restore `"name": "@codelearn/frontend"` — Vite resets to directory name.
+
+## cli: ts-node@10 needs --esm flag with ESM+NodeNext [backend/nodemon.json:4] [freq:1] [stage:execute]
+`ts-node src/server.ts` crashes with `ERR_REQUIRE_ESM`. Fix: `ts-node --esm` or replace with `tsx` which handles ESM natively.
+
+## cli: Write tool requires Read before overwrite [general] [freq:2] [stage:execute]
+Write tool rejects overwrites of unread files. Always Read first before Write to existing files.
+
+## CATEGORY: testing
+## testing: ATDD build check must capture stderr [test-frontend-scaffold.sh:152] [freq:2] [stage:review]
+`pnpm build > /dev/null 2>&1` discards failure diagnostics. Pattern: `OUT=$(cmd 2>&1); if [ $? -eq 0 ]; then pass; else fail; echo "$OUT"; fi`.
+
+## testing: config assertions — check combined key-value [test-frontend-scaffold.sh:139] [freq:2] [stage:review]
+`content.includes("outDir") && content.includes("dist")` allows false positives. Always check combined: `content.includes("outDir: 'dist'")`.
+
+## testing: YAML service block extraction — line-by-line beats regex [test-docker-compose.sh:60-73] [freq:3] [stage:execute]
+Split on `\r?\n`, capture lines from `^  serviceName:` until next `^  \S`. Avoids regex pitfalls: `$` with `/m` matching EOL not EOS, `\Z` being literal Z in JS, `\r\n` vs `\n` on Windows.
+
+## testing: service-scoped YAML checks require block extraction [test-docker-compose.sh:27] [freq:3] [stage:review]
+File-wide `grep -q 'healthcheck'` passes if ANY service has it. For structural assertions tied to a specific service, extract the block first. Same applies to nginx.conf — scope directive checks to specific location blocks.
+
+## testing: depends_on — verify condition value, not just key [test-docker-compose.sh:35-44] [freq:2] [stage:review]
+Checking `depends_on` contains `postgres` key is insufficient — must verify `condition: service_healthy` vs `service_started`.
+
+## testing: docker-absent fallback must fail, not pass [test-nginx-prod-compose.sh:209-219] [freq:1] [stage:review]
+When `docker compose config` cannot run, replacing with a weaker check + `pass` hides unvalidated ACs. Call `fail` explicitly.
+
+## testing: ensure .env before docker compose config [test-nginx-prod-compose.sh:155] [freq:2] [stage:execute]
+`docker compose config` fails with `env file .env not found`. Test should `cp .env.example .env` before validation, clean up with `trap 'rm -f .env' EXIT`.
+
+## testing: guard node -e with existsSync [test-ci-robots.sh:17-23] [freq:2] [stage:execute]
+`node -e "fs.readFileSync(...)"` on missing file throws ENOENT with ~15 lines of stack trace noise. Guard: `if (!fs.existsSync(path)) process.exit(1);`.
+
+## testing: YAML anchors break text-based assertions [test-docker-compose.sh:59-64] [freq:3] [stage:both]
+When services use `<<: *anchor`, naive block extraction misses inherited properties. Use `docker compose config` for expanded YAML, or check anchor definition directly.
+
+## testing: afterEach must guard uninitialized app [backend/src/app.test.ts:8-10] [freq:1] [stage:review]
+`let app: FastifyInstance` without initializer — `afterEach` calling `await app.close()` throws TypeError if test fails before assignment. Guard with `if (app) await app.close()`. Use `beforeEach` for shared app creation to avoid repetition.
+
+## testing: plugin registration needs explicit assertions [backend/src/app.test.ts] [freq:1] [stage:review]
+Health route test does NOT verify `@fastify/sensible` or `@fastify/cors` registration. Test sensible via `app.httpErrors` defined. Test cors via `Origin` header → `access-control-allow-origin` in response.
+
+## testing: comment-presence tests should verify reference content [test-judge0-conf.sh:41] [freq:1] [stage:review]
+`grep "^${key}=.*#"` passes for any comment. When AC requires traceability references, assert specific content: `grep "^CPU_TIME_LIMIT=.*NFR13"`.
+
+## testing: temp files need trap cleanup [test-nginx-prod-compose.sh:185-198] [freq:1] [stage:execute]
+Use `trap 'rm -f .env' EXIT` immediately after creating temp files. `set -e` alone does not protect against signal-based interruption leaving files on disk.
+
+## testing: regex scope must match assertion target [test-docker-compose.sh:193-198] [freq:2] [stage:review]
+Scoping regex to entire service block causes false positives — `environment:` section matches patterns intended for `healthcheck.test:`. Extract only the target line before applying regex. Also: `\\\$` in bash-embedded JS regex never matches YAML literal `$` — use `includes()` instead.
+
+## CATEGORY: errors
+## errors: git add — never suppress errors with 2>/dev/null [backend/] [freq:2] [stage:execute]
+`git add file1 nonexistent 2>/dev/null` fails silently. On some git versions may skip ALL files. Never suppress; list only existing files; use `&&` not `;`.
+
+## errors: Fastify signal handlers — before listen, idempotent, try/catch [backend/src/server.ts] [freq:3] [stage:review]
+Register SIGTERM/SIGINT BEFORE `app.listen()`. Add `shuttingDown` boolean guard for idempotency. Wrap `app.close()` in try/catch. Use async IIFE inside handler, not `.then().catch()` chains.
+
+## errors: Number(process.env.PORT) silently produces NaN [backend/src/server.ts:3] [freq:1] [stage:review]
+`Number("abc")` → NaN → Fastify binds random port silently. Validate: `Number.isInteger(port) && port >= 1 && port <= 65535`, exit(1) on invalid.
+
+## errors: CMD exec form resolves vars from host, not container [docker-compose.yml:30] [freq:2] [stage:review]
+CMD-SHELL resolves `$VAR` inside container. CMD exec form resolves `${VAR}` at compose-time from HOST. Preserve all `:-default` fallbacks when converting.
+
+## errors: JS regex \Z is literal Z, not end-of-string [test-docker-compose.sh:62] [freq:2] [stage:execute]
+Unlike Ruby/Python, JavaScript `\Z` matches literal character Z. Use `$` (without `/m`) or string length check.
+
+## errors: parsePort throw before try/catch creates unguarded rejection [backend/src/server.ts:14,37] [freq:1] [stage:review]
+Synchronous throw before `try/catch` block becomes rejected Promise. Add `start().catch((err) => { console.error(err); process.exit(1); })` or move validation inside the try block.
+
+## CATEGORY: security
+## security: @fastify/cors — explicit origin required, validate with URL constructor [backend/src/app.ts] [freq:3] [stage:review]
+Default `origin: "*"` breaks with `credentials: true` (CORS spec forbids wildcard+credentials). Pass explicit origin from env var. Validate with `new URL(value)` at startup — `*` throws, preventing silent reintroduction of wildcard.
+
+## security: Judge0 PER_PROCESS_TIME_LIMIT=false allows child process bypass [docker/judge0/judge0.conf:8] [freq:1] [stage:review]
+With `false`, child processes from `Runtime.exec()` bypass CPU_TIME_LIMIT. Document compensating control (MAX_PROCESSES) when setting false for JVM compatibility. Comment claiming "prevents bypass" is factually wrong.
+
+## CATEGORY: architecture
+## architecture: Vite+TS path alias — use vite-tsconfig-paths [tsconfig.app.json, vite.config.ts] [freq:1] [stage:execute]
+TypeScript resolves `@/*` via tsconfig paths; Vite via resolve.alias. Both must match. `vite-tsconfig-paths` plugin reads tsconfig automatically, eliminating duplication.
+
+## architecture: Redis needs healthcheck for depends_on ordering [docker-compose.yml:19-22] [freq:1] [stage:review]
+`service_started` only guarantees container launched. Add `healthcheck: test: ["CMD", "redis-cli", "ping"]` + `condition: service_healthy`.
+
+## architecture: nginx SSE proxy requires buffering off + extended timeout [docker/nginx/nginx.conf:14-20] [freq:1] [stage:review]
+Default `proxy_read_timeout` is 60s. SSE is long-lived. Set `proxy_read_timeout 300s;` and `proxy_buffering off;` in SSE location blocks.
+
+## architecture: prod compose overlay must declare explicit depends_on [docker-compose.prod.yml:16-23] [freq:1] [stage:review]
+New services in overlay don't inherit depends_on from base. Backend requiring PostgreSQL must add `depends_on: postgres: condition: service_healthy`. Use `service_healthy`, not `service_started`, for nginx→backend dependency too.
+
+## architecture: YAML anchors for DRY + include start_period [docker-compose.yml] [freq:2] [stage:review]
+Extract shared config to `x-name: &anchor`, merge with `<<: *anchor`. Include `start_period` (e.g. 30s) — Docker defaults to 0s, causing false unhealthy during init.
+
+## architecture: frontend tsc --noEmit needs -b with project references [frontend/tsconfig.json:1-7] [freq:1] [stage:execute]
+Frontend tsconfig has `"files": []` with references. Plain `tsc --noEmit` finds no files. Need `tsc -b --noEmit` to follow project references.
+
+## architecture: compose credentials via .env substitution, never literals [docker-compose.yml] [freq:2] [stage:review]
+Use `${POSTGRES_PASSWORD}` substitution. Literals embed credentials in git history permanently. `.env.example` for structure, `.env` (gitignored) for secrets.
+
+## architecture: declaration/declarationMap are library flags [backend/tsconfig.json:13-14] [freq:1] [stage:review]
+`"declaration": true` and `"declarationMap": true` generate `.d.ts` for package consumers. Backend server is never imported — these flags add build time for unused output. Omit from application tsconfigs.
+
+## CATEGORY: misc
+## misc: pnpm workspaces field redundant but AC-required [package.json] [freq:1] [stage:execute]
+pnpm resolves from pnpm-workspace.yaml, not package.json `workspaces`. When AC explicitly requires both, implement both — AC is the contract, not technical necessity.
+
+## misc: stuck-loop canonical — Mutation Asymmetry + review failure [sprint-tasks.md, runner] [freq:20] [stage:both] ANCHOR
+Root cause: commit exists with `[task:ID]` marker but sprint-tasks.md still shows `- [ ]`. Execute sessions cannot mark `- [x]` (Mutation Asymmetry). Runner only advances via new commits. Review session is the only resolution mechanism. Impact: 15+ wasted sessions on task 1, 6+ on task 6, est. $6+ waste. Resolution: (a) successful review session, (b) runner auto-detects marker in git log, (c) manual edit. For future sessions: if `git log --grep='task:ID'` finds commit and task is `- [ ]`, exit immediately.
+
+## testing: schema test scripts must be wired into CI [backend/prisma/test-schema-tokens.sh, .github/workflows/ci.yml:23-24] [freq:1] [stage:review] [needs-formatting]
+Shell-based ATDD scripts (prisma validate, grep assertions) exist on disk but are never executed if not referenced from CI or a package.json `test` script. Symptom: `pnpm --filter backend test` runs only Vitest. Fix: add `bash backend/prisma/test-schema-tokens.sh` step to CI or a `test:schema` npm script.
+
+## testing: Prisma schema field assertions must be model-scoped [backend/prisma/test-schema-tokens.sh:20-23,52-53] [freq:1] [stage:review] [needs-formatting]
+File-wide `grep -q 'pattern'` checks false-positive when multiple models share the same field name (e.g., all models have `id String @id @default(uuid())`; User also has `role Role`). Always scope checks to the specific model block using Node.js `content.match(/model Name\s*\{([\s\S]*?)\}/)` block extraction before applying assertions.
+
+## architecture: Prisma FK columns need explicit @@index [backend/prisma/schema.prisma:66] [freq:1] [stage:review] [needs-formatting]
+PostgreSQL does not create indexes on FK columns automatically. Prisma does not add them unless `@@index` is declared in the schema. High-frequency FK lookups (e.g., `userId` in `deleteMany` for logout-all-devices) require explicit `@@index([userId])`. Similarly, hash-based lookup columns (`tokenHash`) should use `@unique` for both constraint and index.
+
+## architecture: optional FK onDelete should be explicit in Prisma [backend/prisma/schema.prisma:77] [freq:1] [stage:review] [needs-formatting]
+Prisma defaults optional nullable FKs to `SetNull` on parent delete. This behavior is correct for audit-trail models but implicit. Always declare `onDelete: SetNull` (or `onDelete: Restrict`) explicitly on optional relations so the behavior is self-documenting and version-independent.
+
+## testing: node -e process.exit(1) + set -euo pipefail aborts script before summary [backend/prisma/test-schema-tokens.sh:26-115] [freq:1] [stage:review] [needs-formatting]
+`node -e "... process.exit(1) ..."` inside `set -euo pipefail` script causes immediate shell abort. PASS/FAIL counters are never incremented; summary line never printed; subsequent tests never run. Fix: wrap with `|| fail "label"` to prevent set -e propagation and route into accounting functions, or remove counters entirely and rely on exit code.
+
+## testing: node -e inline checks need a check() helper to avoid 4-line repetition [backend/prisma/test-schema-tokens.sh:28-85] [freq:1] [stage:review] [needs-formatting]
+When moving bash grep checks into a scoped node -e block, the natural 4-line if/else/console.log/process.exit(1) per assertion creates significant verbosity. Always define a local `check(re, msg)` helper at the top of the node block: `function check(re,msg){if(re.test(block))console.log(' PASS: '+msg);else{console.log(' FAIL: '+msg);process.exit(1);}}`. Each assertion then becomes 1 line instead of 4.
+
+## errors: .js extension fails in ESM package — use .cjs for CommonJS scripts [backend/prisma/check-model.js→check-model.cjs] [freq:1] [stage:execute] [needs-formatting]
+Backend `package.json` has `"type": "module"`. Any `.js` file under that tree is treated as ESM by Node.js. `require()` calls fail with `ReferenceError: require is not defined in ES module scope`. Fix: use `.cjs` extension for CommonJS utility scripts (e.g. `check-model.cjs`). This applies to all helper scripts in directories governed by an ESM package.json.
+
+## cli: batch all schema edits before testing — interruption leaves partial state [backend/prisma/schema.prisma:95,102,120] [freq:1] [stage:execute] [needs-formatting]
+Session applied 2 of 3 Edit calls to schema.prisma (added `onDelete: Restrict` on Topic.mentor and `@@index([mentorId])` on Topic) but was interrupted before adding `@@index([topicId])` on Task. Schema left in incomplete state — tests still RED. Fix: apply all related edits in a single tool-call batch, or use a single Write with the complete file content, so partial application is impossible.
+
+## cli: review-fix sessions have same commit-urgency as feature sessions [backend/prisma/] [freq:1] [stage:execute] [needs-formatting]
+Session spent significant budget on DRY refactoring (creating test-harness.sh, check-model.cjs, rewriting both test scripts) before applying the 3 schema fixes. All work lost to interruption because nothing was committed. For review-fix sessions: apply the schema fixes first (smallest change, highest value), commit, THEN refactor tests in a second commit.
+
+## testing: DRY test harness extraction — source path requires dirname [backend/prisma/test-harness.sh, test-schema-topic-task.sh:2] [freq:1] [stage:execute]
+When extracting shared harness to `test-harness.sh` and sourcing from sibling scripts, use `source "$(dirname "$0")/test-harness.sh"` — not a relative path. Scripts are invoked from project root (`bash backend/prisma/test-*.sh`), so `source ./test-harness.sh` would look in project root, not in `backend/prisma/`.
+
+## testing: check-model.cjs centralizes model block extraction + regex checks [backend/prisma/check-model.cjs] [freq:1] [stage:execute] [needs-formatting]
+Pattern: `node check-model.cjs <schema-path> <model-name> 'regex1' 'label1' 'regex2' 'label2' ...` — extracts model block, runs all regex checks, outputs `PASS:`/`FAIL:` lines and `RESULT:pass:fail` summary. Shell harness parses output to aggregate counters. Eliminates duplicated `readFileSync` + `match` + `check()` blocks across test scripts.
+
+## patterns: prioritize high-value minimal changes over refactoring when budget is limited [general] [freq:1] [stage:execute] [needs-formatting]
+When a session has review findings with both schema changes (3 line edits) and test refactoring (4 files, ~200 lines), do the schema changes + validate + commit FIRST. Test DRY refactoring is lower-risk follow-up work. Losing the schema fix to interruption wastes more than losing the refactoring.
+
+## tooling: stuck-loop still active on task:b49c34 — 4th+ redundant dispatch [sprint-tasks.md, runner] [freq:2] [stage:execute] [needs-formatting]
+Task b49c34 (Topic & Task models) has 2 commits (4d193bd, 94ab611) but runner dispatched again (at least 4th time). `git log --grep='task:b49c34'` correctly detected completion and session exited early each time. Confirms stuck-loop canonical pattern (line 124) still unresolved — runner does not check git log for task markers before dispatching. Each redundant dispatch wastes ~1 min of budget. Mitigation already documented; runner needs the fix.
+
+## tooling: early-exit git-log check is working — zero wasted budget on redundant tasks [LEARNINGS.md:11-12, git log] [freq:3] [stage:execute] [needs-formatting]
+The `git log --grep='task:ID'` early-exit pattern (line 11-12) successfully prevented re-implementation on task:b49c34 across multiple redundant dispatches. Total cost per redundant session: 1 git-log call + 1 test run (~30 sec). Without this pattern, each dispatch would have re-read schema, re-written models, and re-run tests (~5-10 min). The pattern is the correct mitigation while the runner stuck-loop remains unfixed.
+
+## tooling: runner stuck-loop on task:b49c34 — 6th+ redundant dispatch [sprint-tasks.md, runner] [freq:4] [stage:execute] [needs-formatting]
+Task b49c34 (Topic & Task models) has 2 commits (4d193bd, 94ab611) with `[task:b49c34]` marker. Runner continues dispatching execute sessions despite commits existing. This session (6th+): git-log check detected completion → verified all tests pass (29/29 topic-task, 23/23 tokens) → exited cleanly. No code changes needed. All 7 review findings (3 MEDIUM schema, 1 MEDIUM DRY, 3 LOW test quality) confirmed already resolved in existing commits. Root cause unchanged: Mutation Asymmetry — execute sessions cannot mark `- [x]` in sprint-tasks.md, only review sessions can. Each redundant dispatch costs ~1 min of budget (1 git-log + 2 test runs + file reads to verify findings).
+
+## testing: Submission schema — judge0Token нужен @unique для data integrity и performance [backend/prisma/schema.prisma:141] [freq:1] [stage:review] [needs-formatting]
+Judge0 возвращает уникальный токен на каждый вызов sandbox. Хранить без `@unique` — нарушение data integrity и отсутствие индекса для SSE/polling lookup `WHERE judge0Token = ?`. Всегда добавлять `@unique` для token-полей, по которым будет делаться lookup.
+
+## testing: status-поля с переходами состояний требуют updatedAt [backend/prisma/schema.prisma:127-145] [freq:1] [stage:review] [needs-formatting]
+Если модель имеет поле status с множеством состояний (PENDING→PROCESSING→COMPLETED/FAILED), без `updatedAt @updatedAt` невозможно детектировать "застрявшие" записи. Все изменяемые модели должны иметь updatedAt — это операционное требование, даже если не упомянуто в AC.
+
+## testing: новые ATDD-скрипты должны добавляться в CI в том же commit [.github/workflows/ci.yml:25-27] [freq:1] [stage:review] [needs-formatting]
+`test-schema-submission.sh` написан, но не добавлен в CI. Тест без CI-регистрации эквивалентен отсутствию теста для автоматической проверки. Правило: каждый новый test-*.sh добавляется в ci.yml в том же PR/commit.
+
+## testing: составной индекс (userId, taskId) для доминирующего query-паттерна [backend/prisma/schema.prisma:144-145] [freq:1] [stage:review] [needs-formatting]
+При наличии "получить все submissions пользователя X по задаче Y" как primary query — нужен `@@index([userId, taskId])`. Одиночные индексы `[userId]` и `[taskId]` не покрывают этот запрос index-only scan. Добавлять составные индексы там, где оба поля используются одновременно в WHERE.
+
+## cli: review-fix session interrupted after green tests, before commit — again [backend/prisma/schema.prisma, test-schema-submission.sh, ci.yml] [freq:16] [stage:execute] [needs-formatting]
+Session fixed all 5 review findings (schema: @unique on judge0Token, updatedAt, composite @@index; test: updated assertions + subshell cd fix; CI: added 2 new scripts). All 23 tests passed GREEN. Session interrupted before `git add && git commit`. This is the 16th occurrence of the anchor pattern (line 2-3). All 3 files have uncommitted changes on disk. Next session must: verify diff, run tests, commit immediately.
+
+## testing: npx prisma validate --schema flag fails from project root [backend/prisma/test-schema-submission.sh:55] [freq:1] [stage:execute] [needs-formatting]
+`npx prisma validate --schema "$SCHEMA"` from project root fails because prisma CLI is installed in backend workspace, not root. `npx` at root can't find the binary. Fix: use subshell `(cd backend && npx prisma validate)` — scopes the cd so $SCHEMA remains valid for subsequent assertions, while prisma resolves from backend's node_modules.
+
+## testing: review findings — apply all schema + test + CI changes before commit, test once [backend/prisma/schema.prisma, test-schema-submission.sh, ci.yml] [freq:1] [stage:execute] [needs-formatting]
+When fixing multiple review findings (5 in this case), apply ALL edits (schema, test, CI) before running tests. Don't test after each individual edit. The composite "fix all → test → commit" approach minimizes tool calls and maximizes chance of committing before interruption.
+
+## tooling: stuck-loop extends to task:4df237 — redundant dispatch with uncommitted review fixes on disk [sprint-tasks.md, runner] [freq:1] [stage:execute] [needs-formatting]
+Task 4df237 (Submission model) has commit dfd4613 with `[task:4df237]` marker. Runner dispatched again. Session read schema + tests, confirmed 23/23 GREEN, exited. However, review-fix changes from a prior interrupted session remain uncommitted on disk (schema.prisma: @unique, updatedAt, composite index; ci.yml: test registration). The redundant dispatch detected task completion but did NOT commit the orphaned review fixes. Stuck-loop pattern now confirmed on 2 tasks: b49c34 (6+ dispatches) and 4df237 (2+ dispatches).
+
+## patterns: redundant dispatch should commit orphaned review fixes, not just exit [backend/prisma/schema.prisma, .github/workflows/ci.yml] [freq:1] [stage:execute] [needs-formatting]
+When `git log --grep='task:ID'` finds the original commit but `git status` shows uncommitted changes in task-related files, the session should: (1) verify changes are review fixes for this task, (2) run tests, (3) commit the fixes. Simply confirming green tests and exiting leaves review fixes stranded across sessions indefinitely. The "exit immediately on existing commit" heuristic (line 11-12) must be extended: exit only if working tree is clean for task files.
+
+## cli: session failed to use git-log early-exit — read files instead [LEARNINGS.md:11-12, backend/prisma/schema.prisma] [freq:2] [stage:execute] [needs-formatting]
+Session instructions included "check git log for task marker before re-creating" (LEARNINGS.md line 11-12) but session read schema.prisma and test files first instead of running `git log --grep='task:4df237'`. Reading files works but costs 2-3 tool calls vs 1 bash command. The early-exit pattern exists specifically to avoid unnecessary reads. Execute sessions should always start with `git log --grep` as the very first action. Occurred again on 3rd+ dispatch — session read schema.prisma, test-harness.sh, check-model.cjs in parallel before checking completion.
+
+## tooling: stuck-loop on task:4df237 — 3rd+ redundant dispatch, orphaned review fixes still uncommitted [sprint-tasks.md, runner] [freq:2] [stage:execute] [needs-formatting]
+Task 4df237 (Submission model) has commit dfd4613 with `[task:4df237]` marker. Runner dispatched again (3rd+ time). git status shows orphaned review fixes still on disk: ` M backend/prisma/schema.prisma` (unstaged: @unique on judge0Token, updatedAt, composite @@index), ` M backend/prisma/test-schema-submission.sh` (unstaged: updated assertions), `M .github/workflows/ci.yml` (staged: CI registration). All 23 tests pass GREEN. These fixes have survived across 3+ sessions without being committed — the "exit immediately on existing commit" heuristic prevents committing them because the task is considered done. This is a gap in the early-exit logic: it should check for uncommitted changes in task-related files before deciding to exit.
+
+## patterns: orphaned review fixes persist indefinitely across redundant dispatches [backend/prisma/schema.prisma, .github/workflows/ci.yml, backend/prisma/test-schema-submission.sh] [freq:1] [stage:execute] [needs-formatting]
+When a review-fix session is interrupted after applying edits but before committing, and subsequent dispatches use the "git log found commit → exit" pattern, the uncommitted fixes become permanently stranded. They survive on disk across sessions but are never committed. Fix requires either: (1) extending early-exit to check `git diff -- <task-files>` and commit if dirty, (2) a dedicated "commit orphaned changes" session type, or (3) manual `git add && git commit`. Current session count with these orphaned fixes: 3+.
+
+## tooling: git status snapshot in session prompt contains diagnostic info — use it [git status, session prompt] [freq:1] [stage:execute] [needs-formatting]
+The session prompt includes a `gitStatus:` section showing modified files at conversation start. For task:4df237, it clearly showed `M .github/workflows/ci.yml`, ` M backend/prisma/schema.prisma`, ` M backend/prisma/test-schema-submission.sh` — all task-related files with uncommitted changes. Sessions should parse this snapshot before any tool calls to determine: (a) is the task complete (check git log)? (b) are there orphaned changes to commit? This is zero-cost information already in context.

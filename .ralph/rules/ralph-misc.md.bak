@@ -1,0 +1,17 @@
+# Miscellaneous Rules
+
+## security
+
+## security: @fastify/cors — explicit origin required, validate with URL constructor [backend/src/app.ts] [freq:3] [stage:review]
+Default `origin: "*"` breaks with `credentials: true` (CORS spec forbids wildcard+credentials). Pass explicit origin from env var. Validate with `new URL(value)` at startup — `*` throws, preventing silent reintroduction of wildcard.
+
+## security: Judge0 PER_PROCESS_TIME_LIMIT=false allows child process bypass [docker/judge0/judge0.conf:8] [freq:1] [stage:review]
+With `false`, child processes from `Runtime.exec()` bypass CPU_TIME_LIMIT. Document compensating control (MAX_PROCESSES) when setting false for JVM compatibility. Comment claiming "prevents bypass" is factually wrong.
+
+## misc
+
+## misc: pnpm workspaces field redundant but AC-required [package.json] [freq:1] [stage:execute]
+pnpm resolves from pnpm-workspace.yaml, not package.json `workspaces`. When AC explicitly requires both, implement both — AC is the contract, not technical necessity.
+
+→ Promoted to ralph-critical.md (freq:20)
+

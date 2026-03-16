@@ -1,0 +1,10 @@
+# Ralph Rules Index
+
+| File | Entries | Globs | Last Updated |
+|------|---------|-------|--------------|
+| ralph-architecture.md | 8 | [**/*.ts, **/*.tsx, **/*.js, **/*.jsx] | 2026-03-14 |
+| ralph-cli.md | 7 | [**/*.ts, **/*.tsx, **/*.js, **/*.jsx] | 2026-03-14 |
+| ralph-critical.md | 2 | ["**"] | 2026-03-14 |
+| ralph-errors.md | 6 | [**/*.ts, **/*.tsx, **/*.js, **/*.jsx] | 2026-03-14 |
+| ralph-misc.md | 5 | - | 2026-03-14 |
+| ralph-testing.md | 14 | [**/*.ts, **/*.tsx, **/*.js, **/*.jsx] | 2026-03-14 |
